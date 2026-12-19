@@ -78,15 +78,22 @@ function RootLayout() {
     );
   }
 
+  const isAuthenticated = Boolean(data?.authenticated);
+  const isLoginRoute = pathname === "/login";
+
   return (
     <ThemeProvider>
-      {pathname === "/login" || !data?.authenticated ? (
-        <Outlet />
-      ) : (
-        <QuickLogProvider>
+      <QuickLogProvider>
+        {isLoginRoute ? (
+          isAuthenticated ? null : <Outlet />
+        ) : !isAuthenticated ? (
+          <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+            Redirecting to sign in…
+          </div>
+        ) : (
           <AuthenticatedShell />
-        </QuickLogProvider>
-      )}
+        )}
+      </QuickLogProvider>
     </ThemeProvider>
   );
 }
