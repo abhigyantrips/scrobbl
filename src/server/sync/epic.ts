@@ -10,6 +10,8 @@ import {
 
 const EPIC_CLIENT_ID = "34a02cf8f4414e29b15921876da36f9a";
 const EPIC_CLIENT_SECRET = "daafbccc737745039dffe53d94fc76cf";
+const EPIC_USER_AGENT =
+  "UELauncher/14.6.2-24136270+++Portal+Release-Live Windows/10.0.19041.1.256.64bit";
 const EPIC_OAUTH_TOKEN_URL =
   "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/token";
 const EPIC_LIBRARY_BASE =
@@ -35,6 +37,7 @@ type EpicOAuthTokenResponse = {
   expires_in?: number;
   expires_at?: string;
   account_id?: string;
+  errorCode?: string;
   errorMessage?: string;
 };
 
@@ -72,6 +75,25 @@ export type EpicSyncClient = {
 
 function epicBasicAuthHeader(): string {
   return `Basic ${Buffer.from(`${EPIC_CLIENT_ID}:${EPIC_CLIENT_SECRET}`, "utf8").toString("base64")}`;
+}
+
+export function extractEpicAuthorizationCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as { authorizationCode?: unknown };
+      if (typeof parsed.authorizationCode === "string" && parsed.authorizationCode.trim()) {
+        return parsed.authorizationCode.trim();
+      }
+    } catch {
+      // fall through
+    }
+  }
+  const urlMatch = trimmed.match(/[?&]code=([^&\s"]+)/);
+  if (urlMatch?.[1]) {
+    return decodeURIComponent(urlMatch[1]).trim();
+  }
+  return trimmed.replace(/^["']+|["']+$/g, "").trim();
 }
 
 export function createEpicSyncClient(options: {
@@ -114,6 +136,7 @@ export function createEpicSyncClient(options: {
         Authorization: epicBasicAuthHeader(),
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
+        "User-Agent": EPIC_USER_AGENT,
       },
       body: params.toString(),
     });
@@ -123,8 +146,11 @@ export function createEpicSyncClient(options: {
       .catch(() => ({}))) as EpicOAuthTokenResponse;
 
     if (!response.ok) {
+      const detail = data.errorMessage || data.errorCode;
       const err = new Error(
-        data.errorMessage || `Epic OAuth request failed (${response.status})`,
+        detail
+          ? `Epic OAuth failed (${response.status}): ${detail}`
+          : `Epic OAuth request failed (${response.status})`,
       ) as Error & { statusCode?: number };
       err.statusCode = response.status;
       throw err;
@@ -151,9 +177,11 @@ export function createEpicSyncClient(options: {
     authorizationCode: string,
     now = Date.now(),
   ): Promise<EpicConnectionInfo> => {
+    const code = extractEpicAuthorizationCode(authorizationCode);
     const params = new URLSearchParams({
       grant_type: "authorization_code",
-      code: authorizationCode.trim(),
+      code,
+      token_type: "eg1",
     });
     const auth = await exchangeToken(params, now);
     saveAuth(auth, now);
@@ -184,6 +212,7 @@ export function createEpicSyncClient(options: {
         new URLSearchParams({
           grant_type: "refresh_token",
           refresh_token: auth.refreshToken,
+          token_type: "eg1",
         }),
         now,
       );
@@ -209,6 +238,7 @@ export function createEpicSyncClient(options: {
       headers: {
         Authorization: `Bearer ${auth.accessToken}`,
         Accept: "application/json",
+        "User-Agent": EPIC_USER_AGENT,
       },
     });
     if (response.status === 401 && !retried) {

@@ -126,7 +126,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         .header("Referrer-Policy", "same-origin");
 
       const pathname = request.url.split("?")[0];
-      if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+      if (
+        pathname.startsWith("/api/") ||
+        pathname.startsWith("/apis/") ||
+        pathname.startsWith("/1/")
+      ) {
         if (!reply.getHeader("cache-control")) {
           reply.header("Cache-Control", "no-store");
         }
@@ -246,7 +250,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
         app.setNotFoundHandler((request, reply) => {
           const pathname = request.url.split("?")[0];
-          if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+          if (
+            pathname.startsWith("/api/") ||
+            pathname.startsWith("/apis/") ||
+            pathname.startsWith("/1/")
+          ) {
             return reply.code(404).send({ error: "Not found" });
           }
           if (
@@ -261,7 +269,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     } else {
       app.setNotFoundHandler((request, reply) => {
         const pathname = request.url.split("?")[0];
-        if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+        if (
+          pathname.startsWith("/api/") ||
+          pathname.startsWith("/apis/") ||
+          pathname.startsWith("/1/")
+        ) {
           return reply.code(404).send({ error: "Not found" });
         }
         return reply.code(404).send("Not found");

@@ -116,7 +116,7 @@ test("ListenBrainz validate-token, playing_now, single, import, ±120s dedupe, a
   assert.equal("tokenHash" in listed.tokens[0], false);
   assert.equal("rawToken" in listed.tokens[0], false);
 
-  // 1. validate-token accepts scrobble Token & Bearer, rejects read token (403) and bad token (401)
+  // 1. validate-token accepts scrobble Token & Bearer on both /apis/listenbrainz/1 and /1
   const validToken = await app.inject({
     url: "/apis/listenbrainz/1/validate-token",
     headers: { authorization: `Token ${scrobbleRaw}` },
@@ -128,6 +128,17 @@ test("ListenBrainz validate-token, playing_now, single, import, ±120s dedupe, a
     valid: true,
     user_name: "abhi",
   });
+
+  const rootAliasValid = await app.inject({
+    url: "/1/validate-token",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+  });
+  assert.equal(rootAliasValid.statusCode, 200);
+  assert.equal(rootAliasValid.json().valid, true);
+
+  const infoProbe = await app.inject("/apis/listenbrainz/1");
+  assert.equal(infoProbe.statusCode, 200);
+  assert.equal(infoProbe.json().status, "ok");
 
   const readRejected = await app.inject({
     url: "/apis/listenbrainz/1/validate-token",

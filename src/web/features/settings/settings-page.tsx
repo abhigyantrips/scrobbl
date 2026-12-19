@@ -257,7 +257,7 @@ export function SettingsPage() {
   const readSnippet = `curl -H "Authorization: Bearer <READ_TOKEN>" \\
   "${origin}/api/v1/overview?range=30d"`;
 
-  const scrobbleEndpoint = `${origin}/apis/listenbrainz/1`;
+  const scrobbleEndpoint = `${origin}/apis/listenbrainz`;
 
   return (
     <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -571,8 +571,10 @@ export function SettingsPage() {
               </pre>
               <p className="text-[11px] text-muted-foreground">
                 Point Pano Scrobbler, Web Scrobbler, Navidrome, or{" "}
-                <code>multi-scrobbler</code> to this custom ListenBrainz server
-                URL with a <code>scrobble</code> token.
+                <code>multi-scrobbler</code> to this base URL (or{" "}
+                <code>{origin}</code>) with a <code>scrobble</code> token —
+                clients append <code>/1/validate-token</code> and{" "}
+                <code>/1/submit-listens</code> automatically.
               </p>
             </div>
           </div>
