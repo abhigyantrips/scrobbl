@@ -1,0 +1,36 @@
+services:
+  scrobbl:
+    build: .
+    container_name: scrobbl
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_PATH: /app/data/scrobbl.db
+      TZ: ${TZ:-Asia/Kolkata}
+      TRUST_CLOUDFLARE_HEADERS: ${TRUST_CLOUDFLARE_HEADERS:-true}
+    volumes:
+      - ./data:/app/data
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.scrobbl.rule=Host(`consume.abhi.now`)"
+      - "traefik.http.routers.scrobbl.entrypoints=web"
+      - "traefik.http.services.scrobbl.loadbalancer.server.port=3000"
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true

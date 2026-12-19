@@ -1,0 +1,100 @@
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  BookOpen01Icon,
+  Film01Icon,
+  GameController01Icon,
+  MusicNote01Icon,
+  SparklesIcon,
+  Tv01Icon,
+} from "@hugeicons/core-free-icons";
+import { useState } from "react";
+import type { MediaKind } from "../../shared/types";
+import { cn } from "@/lib/utils";
+
+const KIND_ICON = {
+  movie: Film01Icon,
+  tv: Tv01Icon,
+  anime: SparklesIcon,
+  game: GameController01Icon,
+  book: BookOpen01Icon,
+  music: MusicNote01Icon,
+} as const;
+
+export function KindIcon({
+  kind,
+  size = 15,
+  className,
+}: {
+  kind: MediaKind | "music";
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <HugeiconsIcon
+      icon={KIND_ICON[kind]}
+      size={size}
+      className={className}
+    />
+  );
+}
+
+export function MediaPoster({
+  src,
+  alt,
+  kind,
+  size = "sm",
+  square = false,
+  className,
+}: {
+  src?: string | null;
+  alt: string;
+  kind: MediaKind | "music";
+  size?: "xs" | "sm" | "md" | "lg";
+  square?: boolean;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  const dims = square
+    ? {
+        xs: "h-8 w-8",
+        sm: "h-10 w-10",
+        md: "h-14 w-14",
+        lg: "h-24 w-24",
+      }[size]
+    : {
+        xs: "h-10 w-7",
+        sm: "h-13 w-9",
+        md: "h-20 w-14",
+        lg: "h-44 w-30",
+      }[size];
+
+  if (!src || failed) {
+    return (
+      <div
+        className={cn(
+          "shrink-0 rounded-md border bg-muted/70 flex items-center justify-center text-muted-foreground",
+          dims,
+          className,
+        )}
+        aria-label={alt}
+      >
+        <KindIcon kind={kind} size={size === "lg" ? 28 : 15} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={cn(
+        "shrink-0 rounded-md border object-cover bg-muted",
+        dims,
+        className,
+      )}
+    />
+  );
+}

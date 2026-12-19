@@ -1,0 +1,335 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildApp } from "../src/server/app.js";
+import type { FetchLike } from "../src/server/providers/index.js";
+
+const TEST_PASSWORD = "test-admin-password-123";
+const TEST_SECRET = "0123456789abcdef0123456789abcdef";
+
+function makeTempDir(prefix = "scrobbl-lbz-") {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function loginAsAdmin(
+  app: Awaited<ReturnType<typeof buildApp>>,
+): Promise<string> {
+  const login = await app.inject({
+    method: "POST",
+    url: "/api/auth/login",
+    payload: { password: TEST_PASSWORD },
+  });
+  assert.equal(login.statusCode, 200);
+  return (login.headers["set-cookie"] as string).split(";")[0];
+}
+
+test("ListenBrainz validate-token, playing_now, single, import, ±120s dedupe, async artwork cache, and /api/v1/music analytics", async (t) => {
+  const dir = makeTempDir();
+  let caaCalls = 0;
+  let deezerCalls = 0;
+
+  const mockFetch: FetchLike = async (input) => {
+    const url = typeof input === "string" ? input : input.toString();
+
+    if (url.startsWith("https://coverartarchive.org/release/mbid-in-rainbows")) {
+      caaCalls += 1;
+      return new Response(null, { status: 200 });
+    }
+
+    if (url.startsWith("https://api.deezer.com/search/album")) {
+      deezerCalls += 1;
+      if (url.includes("Random+Access+Memories") || url.includes("Daft")) {
+        return jsonResponse({
+          data: [
+            {
+              title: "Random Access Memories",
+              cover_big: "https://e-cdns-images.dzcdn.net/images/cover/ram-big.jpg",
+            },
+          ],
+        });
+      }
+      return jsonResponse({ data: [] });
+    }
+
+    return new Response(null, { status: 404 });
+  };
+
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "Asia/Kolkata",
+    providers: {
+      apiContact: "test@abhi.now",
+      fetchImpl: mockFetch,
+    },
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+
+  // Set profile username for validate-token response
+  await app.inject({
+    method: "PATCH",
+    url: "/api/settings",
+    headers: { cookie },
+    payload: { username: "abhi" },
+  });
+
+  // Create scrobble & read tokens via /api/tokens
+  const scrobbleTokenRes = await app.inject({
+    method: "POST",
+    url: "/api/tokens",
+    headers: { cookie },
+    payload: { label: "Pano Scrobbler", scope: "scrobble" },
+  });
+  assert.equal(scrobbleTokenRes.statusCode, 201);
+  const { token: scrobbleMeta, rawToken: scrobbleRaw } =
+    scrobbleTokenRes.json();
+
+  const readTokenRes = await app.inject({
+    method: "POST",
+    url: "/api/tokens",
+    headers: { cookie },
+    payload: { label: "abhi.now", scope: "read" },
+  });
+  const { rawToken: readRaw } = readTokenRes.json();
+
+  // List tokens never exposes hashes or raw tokens
+  const listed = (
+    await app.inject({ url: "/api/tokens", headers: { cookie } })
+  ).json();
+  assert.equal(listed.tokens.length, 2);
+  assert.equal("tokenHash" in listed.tokens[0], false);
+  assert.equal("rawToken" in listed.tokens[0], false);
+
+  // 1. validate-token accepts scrobble Token & Bearer, rejects read token (403) and bad token (401)
+  const validToken = await app.inject({
+    url: "/apis/listenbrainz/1/validate-token",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+  });
+  assert.equal(validToken.statusCode, 200);
+  assert.deepEqual(validToken.json(), {
+    code: 200,
+    message: "Token valid.",
+    valid: true,
+    user_name: "abhi",
+  });
+
+  const readRejected = await app.inject({
+    url: "/apis/listenbrainz/1/validate-token",
+    headers: { authorization: `Token ${readRaw}` },
+  });
+  assert.equal(readRejected.statusCode, 403);
+  assert.equal(readRejected.json().valid, false);
+
+  const invalidRejected = await app.inject({
+    url: "/apis/listenbrainz/1/validate-token",
+    headers: { authorization: "Token totally-invalid" },
+  });
+  assert.equal(invalidRejected.statusCode, 401);
+  assert.equal(invalidRejected.json().valid, false);
+
+  // 2. playing_now sets live track & triggers async Deezer art lookup
+  const playingNowRes = await app.inject({
+    method: "POST",
+    url: "/apis/listenbrainz/1/submit-listens",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+    payload: {
+      listen_type: "playing_now",
+      payload: [
+        {
+          track_metadata: {
+            artist_name: "Daft Punk",
+            track_name: "Instant Crush",
+            release_name: "Random Access Memories",
+            additional_info: { duration_ms: 337_000 },
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(playingNowRes.statusCode, 200);
+  assert.deepEqual(playingNowRes.json(), { status: "ok" });
+
+  await app.artwork.whenIdle();
+
+  const np = (
+    await app.inject({
+      url: "/api/v1/now-playing",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(np.music.trackName, "Instant Crush");
+  assert.equal(
+    np.music.artUrl,
+    "https://e-cdns-images.dzcdn.net/images/cover/ram-big.jpg",
+  );
+  assert.equal(deezerCalls, 1);
+
+  // 3. single scrobble inserts listen, clears matching playing_now, and rejects ±120s duplicates silently
+  const ts1 = Math.floor(Date.now() / 1000) - 60;
+  const single1 = await app.inject({
+    method: "POST",
+    url: "/apis/listenbrainz/1/submit-listens",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+    payload: {
+      listen_type: "single",
+      payload: [
+        {
+          listened_at: ts1,
+          track_metadata: {
+            artist_name: "Daft Punk",
+            track_name: "Instant Crush",
+            release_name: "Random Access Memories",
+            additional_info: { duration_ms: 337_000 },
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(single1.statusCode, 200);
+
+  // Now playing cleared because finished track matches
+  const npAfter = (
+    await app.inject({
+      url: "/api/v1/now-playing",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(npAfter.music, null);
+
+  // Retry 45s later (within ±120s) -> returns ok without duplicating
+  const duplicateRetry = await app.inject({
+    method: "POST",
+    url: "/apis/listenbrainz/1/submit-listens",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+    payload: {
+      listen_type: "single",
+      payload: [
+        {
+          listened_at: ts1 + 45,
+          track_metadata: {
+            artist_name: "daft punk",
+            track_name: "INSTANT CRUSH",
+            release_name: "Random Access Memories",
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(duplicateRetry.statusCode, 200);
+
+  // 4. import batch inserts multiple listens + Cover Art Archive lookup via release_mbid
+  const importRes = await app.inject({
+    method: "POST",
+    url: "/apis/listenbrainz/1/submit-listens",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+    payload: {
+      listen_type: "import",
+      payload: [
+        {
+          listened_at: ts1 - 600,
+          track_metadata: {
+            artist_name: "Radiohead",
+            track_name: "Weird Fishes/Arpeggi",
+            release_name: "In Rainbows",
+            additional_info: {
+              duration_ms: 318_000,
+              release_mbid: "mbid-in-rainbows",
+              recording_mbid: "rec-weird-fishes",
+              artist_mbids: ["art-radiohead"],
+            },
+          },
+        },
+        {
+          listened_at: ts1 - 580, // duplicate within ±120s in same batch!
+          track_metadata: {
+            artist_name: "Radiohead",
+            track_name: "Weird Fishes/Arpeggi",
+            release_name: "In Rainbows",
+          },
+        },
+        {
+          listened_at: ts1 - 1200,
+          track_metadata: {
+            artist_name: "Radiohead",
+            track_name: "Reckoner",
+            release_name: "In Rainbows",
+            additional_info: {
+              duration_ms: 290_000,
+              release_mbid: "mbid-in-rainbows",
+            },
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(importRes.statusCode, 200);
+  await app.artwork.whenIdle();
+  assert.equal(caaCalls, 1);
+
+  // 5. GET /apis/listenbrainz/1/user/:username/listens works with read/scrobble/cookie
+  const lbzListens = await app.inject({
+    url: "/apis/listenbrainz/1/user/abhi/listens?count=10",
+    headers: { authorization: `Token ${readRaw}` },
+  });
+  assert.equal(lbzListens.statusCode, 200);
+  const lbzBody = lbzListens.json();
+  assert.equal(lbzBody.payload.count, 3);
+  assert.equal(lbzBody.payload.user_id, "abhi");
+  assert.equal(
+    lbzBody.payload.listens[0].track_metadata.track_name,
+    "Instant Crush",
+  );
+
+  // 6. GET /api/v1/music analytics with ETag + pagination
+  const musicPage1 = await app.inject({
+    url: "/api/v1/music?range=all&limit=2",
+    headers: { authorization: `Bearer ${readRaw}` },
+  });
+  assert.equal(musicPage1.statusCode, 200);
+  const m1 = musicPage1.json();
+  assert.equal(m1.totalListens, 3);
+  assert.equal(m1.topArtists[0].name, "Radiohead");
+  assert.equal(m1.topArtists[0].plays, 2);
+  assert.equal(m1.topAlbums[0].name, "In Rainbows");
+  assert.match(m1.topAlbums[0].artUrl, /coverartarchive\.org/);
+  assert.equal(m1.recentListens.length, 2);
+  assert.ok(m1.nextCursor);
+
+  const musicPage2 = await app.inject({
+    url: `/api/v1/music?range=all&limit=2&cursor=${encodeURIComponent(m1.nextCursor)}`,
+    headers: { authorization: `Bearer ${readRaw}` },
+  });
+  assert.equal(musicPage2.statusCode, 200);
+  assert.equal(musicPage2.json().recentListens.length, 1);
+  assert.equal(musicPage2.json().nextCursor, null);
+
+  // 7. Revoking scrobble token immediately blocks validate-token & submit-listens
+  const revoke = await app.inject({
+    method: "DELETE",
+    url: `/api/tokens/${scrobbleMeta.id}`,
+    headers: { cookie },
+  });
+  assert.equal(revoke.statusCode, 200);
+
+  const afterRevoke = await app.inject({
+    url: "/apis/listenbrainz/1/validate-token",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+  });
+  assert.equal(afterRevoke.statusCode, 401);
+});

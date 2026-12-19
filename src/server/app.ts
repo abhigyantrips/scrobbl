@@ -1,0 +1,282 @@
+import Fastify, { LogController, type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import staticPlugin from "@fastify/static";
+import { existsSync } from "node:fs";
+import { extname, resolve } from "node:path";
+import { z } from "zod";
+import type { HealthResponse } from "../shared/types.js";
+import { ScrobblDatabase } from "./database.js";
+import {
+  createAuthGuards,
+  getClientIp,
+  type AuthGuards,
+} from "./auth.js";
+import { registerAuthRoutes } from "./routes/auth.js";
+import { registerLogRoutes } from "./routes/logs.js";
+import { registerReadApiRoutes } from "./routes/read-api.js";
+import { registerAdminRoutes } from "./routes/admin.js";
+import { registerListenBrainzRoutes } from "./routes/listenbrainz.js";
+import { registerGameSyncRoutes } from "./routes/game-sync.js";
+import {
+  createMetadataProviders,
+  type MetadataProviders,
+  type ProvidersConfig,
+} from "./providers/index.js";
+import {
+  createArtworkResolver,
+  type ArtworkResolver,
+} from "./providers/artwork.js";
+import {
+  createGameSyncService,
+  type GameSyncConfig,
+  type GameSyncService,
+} from "./sync/scheduler.js";
+import { resolveTimezone } from "./dates.js";
+
+export type AppOptions = {
+  databasePath: string;
+  migrationsFolder?: string;
+  adminPassword: string;
+  sessionSecret: string;
+  publicOrigin?: string;
+  trustCloudflare?: boolean;
+  timezone?: string;
+  providers?: ProvidersConfig;
+  gameSync?: GameSyncConfig;
+  enableArtworkLookup?: boolean;
+  logger?: boolean;
+  serveStatic?: boolean;
+  staticRoot?: string;
+};
+
+declare module "fastify" {
+  interface FastifyInstance {
+    scrobblDb: ScrobblDatabase;
+    authGuards: AuthGuards;
+    providers: MetadataProviders;
+    artwork: ArtworkResolver;
+    gameSync: GameSyncService;
+  }
+}
+
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  if (options.adminPassword.length < 12) {
+    throw new Error("ADMIN_PASSWORD must contain at least 12 characters");
+  }
+  if (options.sessionSecret.length < 32) {
+    throw new Error("SESSION_SECRET must contain at least 32 characters");
+  }
+
+  const db = new ScrobblDatabase(
+    options.databasePath,
+    options.migrationsFolder ?? resolve("drizzle"),
+  );
+
+  const trustCloudflare = Boolean(options.trustCloudflare);
+  const defaultTimezone = resolveTimezone(options.timezone);
+  const guards = createAuthGuards(db, {
+    publicOrigin: options.publicOrigin,
+  });
+  const providers = createMetadataProviders(options.providers);
+  const artwork = createArtworkResolver({
+    db,
+    apiContact: options.providers?.apiContact,
+    fetchImpl: options.providers?.fetchImpl,
+    enabled: options.enableArtworkLookup ?? true,
+  });
+  const gameSync = createGameSyncService({
+    db,
+    igdb: providers.igdb,
+    sessionSecret: options.sessionSecret,
+    defaultTimezone,
+    config: {
+      ...options.gameSync,
+      fetchImpl: options.gameSync?.fetchImpl ?? options.providers?.fetchImpl,
+    },
+  });
+
+  const app = Fastify({
+    logger: options.logger ?? false,
+    logController: new LogController({ disableRequestLogging: true }),
+    bodyLimit: 1_048_576,
+    requestTimeout: 15_000,
+    connectionTimeout: 10_000,
+    keepAliveTimeout: 5_000,
+  });
+
+  app.decorate("scrobblDb", db);
+  app.decorate("authGuards", guards);
+  app.decorate("providers", providers);
+  app.decorate("artwork", artwork);
+  app.decorate("gameSync", gameSync);
+
+  try {
+    await app.register(cookie, { secret: options.sessionSecret });
+    await app.register(rateLimit, {
+      global: false,
+      max: 120,
+      timeWindow: "1 minute",
+      keyGenerator: (request) => getClientIp(request, trustCloudflare),
+    });
+
+    app.addHook("onSend", async (request, reply) => {
+      reply
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "same-origin");
+
+      const pathname = request.url.split("?")[0];
+      if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+        if (!reply.getHeader("cache-control")) {
+          reply.header("Cache-Control", "no-store");
+        }
+      } else if (pathname !== "/health") {
+        reply.header(
+          "Content-Security-Policy",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        );
+      }
+    });
+
+    app.setErrorHandler((error, request, reply) => {
+      if (error instanceof z.ZodError) {
+        return reply
+          .code(400)
+          .send({ error: error.issues[0]?.message || "Invalid request" });
+      }
+      const message = error instanceof Error ? error.message : "";
+      if (message.includes("UNIQUE constraint")) {
+        return reply.code(409).send({ error: "Record already exists" });
+      }
+      if (message.includes("FOREIGN KEY")) {
+        return reply.code(404).send({ error: "Referenced record not found" });
+      }
+      if (
+        error &&
+        typeof error === "object" &&
+        "statusCode" in error &&
+        typeof error.statusCode === "number" &&
+        error.statusCode < 500
+      ) {
+        return reply.code(error.statusCode).send({
+          error:
+            error.statusCode === 429
+              ? "Too many attempts. Please try again later."
+              : message || "Invalid request",
+        });
+      }
+      request.log.error(
+        { operation: request.routeOptions.url, error: message },
+        "Operation failed",
+      );
+      return reply
+        .code(503)
+        .send({ error: "Service is temporarily unavailable" });
+    });
+
+    app.get("/health", async (_request, reply) => {
+      try {
+        if (!db.ping()) {
+          return reply.code(503).send({ ok: false, db: "error" });
+        }
+      } catch {
+        return reply.code(503).send({ ok: false, db: "error" });
+      }
+      const payload: HealthResponse = {
+        ok: true,
+        db: "ok",
+        uptimeSec: Math.floor(process.uptime()),
+      };
+      return reply.send(payload);
+    });
+
+    registerAuthRoutes(app, {
+      adminPassword: options.adminPassword,
+      publicOrigin: options.publicOrigin,
+      guards,
+    });
+
+    registerLogRoutes(app, {
+      db,
+      guards,
+      providers,
+      defaultTimezone,
+    });
+
+    registerReadApiRoutes(app, {
+      db,
+      guards,
+      defaultTimezone,
+      publicOrigin: options.publicOrigin,
+    });
+
+    registerAdminRoutes(app, {
+      db,
+      guards,
+      providers,
+      defaultTimezone,
+    });
+
+    registerListenBrainzRoutes(app, {
+      db,
+      guards,
+      artwork,
+      defaultTimezone,
+    });
+
+    registerGameSyncRoutes(app, {
+      db,
+      guards,
+      gameSync,
+      defaultTimezone,
+    });
+
+    if (options.gameSync?.enableScheduler) {
+      gameSync.start();
+    }
+
+    if (options.serveStatic !== false) {
+      const staticRoot = resolve(options.staticRoot ?? "dist/public");
+      if (existsSync(staticRoot)) {
+        await app.register(staticPlugin, {
+          root: staticRoot,
+          maxAge: "1h",
+          index: ["index.html"],
+        });
+
+        app.setNotFoundHandler((request, reply) => {
+          const pathname = request.url.split("?")[0];
+          if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+            return reply.code(404).send({ error: "Not found" });
+          }
+          if (
+            (request.method === "GET" || request.method === "HEAD") &&
+            !extname(pathname)
+          ) {
+            return reply.sendFile("index.html", { maxAge: 0 });
+          }
+          return reply.code(404).send("Not found");
+        });
+      }
+    } else {
+      app.setNotFoundHandler((request, reply) => {
+        const pathname = request.url.split("?")[0];
+        if (pathname.startsWith("/api/") || pathname.startsWith("/apis/")) {
+          return reply.code(404).send({ error: "Not found" });
+        }
+        return reply.code(404).send("Not found");
+      });
+    }
+
+    app.addHook("onClose", async () => {
+      gameSync.stop();
+      await artwork.whenIdle();
+      db.close();
+    });
+
+    return app;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
