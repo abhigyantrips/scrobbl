@@ -39,6 +39,7 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
   const dir = makeTempDir();
   let twitchTokenCalls = 0;
   let openLibraryUserAgent = "";
+  let lastIgdbSearchQuery = "";
 
   const mockFetch: FetchLike = async (input, init) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -142,10 +143,13 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
     }
 
     if (url === "https://api.igdb.com/v4/games") {
+      lastIgdbSearchQuery = String(init?.body ?? "");
       return jsonResponse([
         {
           id: 121,
           name: "Minecraft",
+          slug: "minecraft",
+          url: "https://www.igdb.com/games/minecraft",
           first_release_date: 1321574400,
           cover: { image_id: "co8fu7" },
           genres: [{ name: "Sandbox" }],
@@ -260,6 +264,13 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
     gameSearch1.json().results[0].posterUrl,
     "https://images.igdb.com/igdb/image/upload/t_cover_big/co8fu7.jpg",
   );
+  assert.equal(gameSearch1.json().results[0].metadata.slug, "minecraft");
+  assert.equal(
+    gameSearch1.json().results[0].metadata.url,
+    "https://www.igdb.com/games/minecraft",
+  );
+  assert.match(lastIgdbSearchQuery, /\bslug\b/);
+  assert.match(lastIgdbSearchQuery, /\burl\b/);
   const gameSearch2 = await app.inject({
     url: "/api/search?kind=game&q=minecraft",
     headers: { cookie },
@@ -1048,4 +1059,295 @@ test("media item overrides: title/hide cover/local poster upload survive upsert,
   assert.equal(resetRes.json().localPoster, null);
   assert.equal(resetRes.json().overrides, null);
   assert.equal(existsSync(storedFilePath), false);
+});
+
+test("canonical external URLs and Read API automatic IGDB slug/url backfill", async (t) => {
+  const dir = makeTempDir();
+  let igdbGamesRequests = 0;
+  let failIgdb = false;
+
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = typeof input === "string" ? input : input.toString();
+
+    if (url.startsWith("https://id.twitch.tv/oauth2/token")) {
+      return jsonResponse({ access_token: "twitch-tok", expires_in: 3600 });
+    }
+
+    if (url === "https://api.igdb.com/v4/games") {
+      igdbGamesRequests += 1;
+      if (failIgdb) {
+        return jsonResponse({ error: "IGDB unavailable" }, 503);
+      }
+      const body = String(init?.body ?? "");
+      const records = [];
+      if (body.includes("135400")) {
+        records.push({
+          id: 135400,
+          name: "Minecraft",
+          slug: "minecraft--1",
+          url: "https://www.igdb.com/games/minecraft--1",
+          genres: [{ name: "Sandbox" }],
+          platforms: [{ name: "PC (Microsoft Windows)" }],
+        });
+      }
+      if (body.includes("228530")) {
+        records.push({
+          id: 228530,
+          name: "Hades II",
+          slug: "hades-ii",
+          genres: [{ name: "Roguelike" }],
+          platforms: [{ name: "PC" }],
+        });
+      }
+      return jsonResponse(records);
+    }
+
+    return jsonResponse({ error: `Unexpected URL: ${url}` }, 404);
+  };
+
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    publicOrigin: "https://scrobbl.example.com",
+    providers: {
+      twitchClientId: "tid",
+      twitchClientSecret: "tsec",
+      fetchImpl: mockFetch,
+    },
+    enableArtworkLookup: false,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const readToken = generateApiToken("read");
+  app.scrobblDb.createApiTokenRecord({
+    label: "abhi.now",
+    scope: "read",
+    tokenHash: readToken.hash,
+    tokenPrefix: readToken.prefix,
+  });
+  const readHeaders = { authorization: `Bearer ${readToken.raw}` };
+
+  // Seed legacy IGDB item already in DB without slug/url in metadata
+  const legacyMinecraft = app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "igdb",
+    externalId: "135400",
+    title: "Minecraft",
+    metadata: {
+      genres: ["Simulator", "Adventure"],
+      platforms: ["PC (Microsoft Windows)"],
+      steamAppId: "999999",
+    },
+  });
+  // Before backfill, steamAppId still acts as a Steam fallback externalUrl
+  assert.equal(
+    legacyMinecraft.externalUrl,
+    "https://store.steampowered.com/app/999999",
+  );
+
+  // Seed items across all other providers + manual custom URL + plain manual
+  const steamManual = app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "manual",
+    externalId: "steam:3241660",
+    title: "R.E.P.O.",
+    metadata: { steamAppId: "3241660" },
+  });
+  const customManual = app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "manual",
+    title: "Indie Jam Game",
+    metadata: { url: "https://example.itch.io/indie-jam" },
+  });
+  const plainManual = app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "manual",
+    title: "Local Board Game",
+  });
+  const tmdbMovie = app.scrobblDb.upsertMediaItem({
+    kind: "movie",
+    provider: "tmdb",
+    externalId: "693134",
+    title: "Dune: Part Two",
+  });
+  const anilistAnime = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "anilist",
+    externalId: "21",
+    title: "ONE PIECE",
+  });
+  const openLibraryBook = app.scrobblDb.upsertMediaItem({
+    kind: "book",
+    provider: "openlibrary",
+    externalId: "/works/OL24290049W",
+    title: "Project Hail Mary",
+  });
+
+  assert.equal(
+    steamManual.externalUrl,
+    "https://store.steampowered.com/app/3241660",
+  );
+  assert.equal(customManual.externalUrl, "https://example.itch.io/indie-jam");
+  assert.equal(plainManual.externalUrl, null);
+  assert.equal(tmdbMovie.externalUrl, "https://www.themoviedb.org/movie/693134");
+  assert.equal(anilistAnime.externalUrl, "https://anilist.co/anime/21");
+  assert.equal(
+    openLibraryBook.externalUrl,
+    "https://openlibrary.org/works/OL24290049W",
+  );
+
+  const now = Date.now();
+  app.scrobblDb.createConsumptionLog({
+    itemId: legacyMinecraft.id,
+    kind: "game",
+    loggedAt: now,
+    loggedDate: "2026-12-21",
+    durationMinutes: 90,
+    progressPercent: null,
+    season: null,
+    epStart: null,
+    epEnd: null,
+    pageStart: null,
+    pageEnd: null,
+    pagesRead: null,
+    rating: null,
+    note: null,
+    tags: [],
+    source: "manual",
+  });
+  app.scrobblDb.setGameNowPlaying({
+    platform: "steam",
+    externalGameId: "999999",
+    itemId: legacyMinecraft.id,
+    gameName: "Minecraft",
+    posterUrl: null,
+    startedAt: now - 600_000,
+    updatedAt: now,
+    active: true,
+  });
+
+  // First Read API fetch automatically backfills legacy IGDB item in a single batch
+  const overviewRes = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: readHeaders,
+  });
+  assert.equal(overviewRes.statusCode, 200);
+  assert.equal(igdbGamesRequests, 1);
+
+  const overview = overviewRes.json();
+  assert.equal(
+    overview.topGames[0].item.metadata.slug,
+    "minecraft--1",
+  );
+  assert.equal(
+    overview.topGames[0].item.metadata.url,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  // Preserves existing metadata keys!
+  assert.deepEqual(overview.topGames[0].item.metadata.genres, [
+    "Simulator",
+    "Adventure",
+  ]);
+  assert.equal(overview.topGames[0].item.metadata.steamAppId, "999999");
+  assert.equal(
+    overview.topGames[0].item.externalUrl,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  assert.equal(
+    overview.gameNowPlaying.externalUrl,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+
+  // Subsequent Read API calls hit SQLite only (0 additional IGDB queries)
+  const [diaryRes, itemRes, nowPlayingRes, feedJsonRes, feedXmlRes] =
+    await Promise.all([
+      app.inject({ url: "/api/v1/diary?kind=game", headers: readHeaders }),
+      app.inject({
+        url: `/api/v1/items/${legacyMinecraft.id}`,
+        headers: readHeaders,
+      }),
+      app.inject({ url: "/api/v1/now-playing", headers: readHeaders }),
+      app.inject({ url: "/api/v1/feed.json", headers: readHeaders }),
+      app.inject({ url: "/api/v1/feed.xml", headers: readHeaders }),
+    ]);
+
+  assert.equal(igdbGamesRequests, 1);
+  assert.equal(
+    diaryRes.json().days[0].entries[0].item.externalUrl,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  assert.equal(
+    itemRes.json().item.externalUrl,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  assert.equal(
+    nowPlayingRes.json().game.externalUrl,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  assert.equal(
+    feedJsonRes.json().items[0].external_url,
+    "https://www.igdb.com/games/minecraft--1",
+  );
+  assert.match(
+    feedXmlRes.payload,
+    /<link href="https:\/\/www\.igdb\.com\/games\/minecraft--1" rel="related"\/>/,
+  );
+
+  // Direct POST /api/logs with IGDB externalId (no metadata.url/slug) enriches via IGDB
+  // Even when IGDB returns only slug (no url), URL is derived cleanly
+  const hadesLog = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: {
+        kind: "game",
+        provider: "igdb",
+        externalId: "228530",
+        title: "Hades II",
+      },
+      durationMinutes: 60,
+    },
+  });
+  assert.equal(hadesLog.statusCode, 201);
+  assert.equal(igdbGamesRequests, 2);
+  assert.equal(hadesLog.json().item.metadata.slug, "hades-ii");
+  assert.equal(
+    hadesLog.json().item.metadata.url,
+    "https://www.igdb.com/games/hades-ii",
+  );
+  assert.equal(
+    hadesLog.json().item.externalUrl,
+    "https://www.igdb.com/games/hades-ii",
+  );
+
+  // When IGDB is down during backfill of another legacy item, Read API still succeeds
+  // and respects retry cooldown instead of hammering IGDB on every request
+  app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "igdb",
+    externalId: "9999999",
+    title: "Unreachable Game",
+  });
+  failIgdb = true;
+
+  const degraded1 = await app.inject({
+    url: "/api/v1/diary",
+    headers: readHeaders,
+  });
+  assert.equal(degraded1.statusCode, 200);
+  assert.equal(igdbGamesRequests, 3);
+
+  const degraded2 = await app.inject({
+    url: "/api/v1/diary",
+    headers: readHeaders,
+  });
+  assert.equal(degraded2.statusCode, 200);
+  assert.equal(igdbGamesRequests, 3);
 });

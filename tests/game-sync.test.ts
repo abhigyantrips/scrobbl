@@ -40,8 +40,10 @@ test("Steam sync: initial baseline creates no logs, deltas create & coalesce wit
     name: "Hades II",
   };
   let igdbExternalLookups = 0;
+  let lastExternalGamesQuery = "";
+  let lastIgdbGamesQuery = "";
 
-  const mockFetch: FetchLike = async (input) => {
+  const mockFetch: FetchLike = async (input, init) => {
     const url = typeof input === "string" ? input : input.toString();
 
     if (url.includes("/ISteamUser/GetPlayerSummaries/v2/")) {
@@ -104,14 +106,18 @@ test("Steam sync: initial baseline creates no logs, deltas create & coalesce wit
 
     if (url === "https://api.igdb.com/v4/external_games") {
       igdbExternalLookups += 1;
+      lastExternalGamesQuery = String(init?.body ?? "");
       return jsonResponse([{ game: 228530 }]);
     }
 
     if (url === "https://api.igdb.com/v4/games") {
+      lastIgdbGamesQuery = String(init?.body ?? "");
       return jsonResponse([
         {
           id: 228530,
           name: "Hades II",
+          slug: "hades-ii",
+          url: "https://www.igdb.com/games/hades-ii",
           first_release_date: 1715040000,
           cover: { image_id: "co84x9" },
           genres: [{ name: "Roguelike" }],
@@ -157,6 +163,10 @@ test("Steam sync: initial baseline creates no logs, deltas create & coalesce wit
   });
   assert.equal(live1.statusCode, 200);
   assert.equal(live1.json().game.gameName, "Hades II");
+  assert.equal(
+    live1.json().game.externalUrl,
+    "https://store.steampowered.com/app/1145350",
+  );
 
   // 2. First playtime sync establishes baselines WITHOUT creating fake backlog logs
   const baseRun = await app.gameSync.syncSteam({ full: true, now: t0 });
@@ -222,6 +232,13 @@ test("Steam sync: initial baseline creates no logs, deltas create & coalesce wit
   ).json();
   assert.equal(detail.item.provider, "igdb");
   assert.equal(detail.item.title, "Hades II");
+  assert.equal(detail.item.metadata.slug, "hades-ii");
+  assert.equal(detail.item.metadata.url, "https://www.igdb.com/games/hades-ii");
+  assert.equal(detail.item.metadata.steamAppId, "1145350");
+  assert.equal(detail.item.externalUrl, "https://www.igdb.com/games/hades-ii");
+  assert.match(lastExternalGamesQuery, /external_game_source = 1/);
+  assert.match(lastIgdbGamesQuery, /\bslug\b/);
+  assert.match(lastIgdbGamesQuery, /\burl\b/);
   assert.equal(detail.totals.logCount, 2);
   assert.equal(detail.totals.totalMinutes, 115); // 70 + 45
   assert.equal(detail.storeLifetime[0].playtimeMinutes, 515);
@@ -421,6 +438,7 @@ test("POST /api/games/session accepts scrobble token only and logs game session"
       durationMinutes: 75,
       loggedDate: "2026-12-18",
       tags: ["endless"],
+      metadata: { url: "https://www.minecraft.net/" },
     },
   });
   assert.equal(ok.statusCode, 201);
@@ -428,4 +446,6 @@ test("POST /api/games/session accepts scrobble token only and logs game session"
   assert.equal(body.source, "webhook");
   assert.equal(body.durationMinutes, 75);
   assert.equal(body.item.title, "Minecraft");
+  assert.equal(body.item.metadata.url, "https://www.minecraft.net/");
+  assert.equal(body.item.externalUrl, "https://www.minecraft.net/");
 });

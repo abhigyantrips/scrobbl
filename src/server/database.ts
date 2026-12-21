@@ -47,6 +47,10 @@ import {
 } from "./dates.js";
 import { localPosterUrl } from "./posters.js";
 import * as schema from "./schema.js";
+import {
+  resolveCanonicalExternalUrl,
+  resolveGameNowPlayingExternalUrl,
+} from "../shared/external-url.js";
 import type { OverrideResetField } from "../shared/validation.js";
 
 export type ScrobblDrizzleDb = BetterSQLite3Database<typeof schema>;
@@ -61,6 +65,28 @@ function parseJsonObject(raw: string | null): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+function mergeMissingMetadata(
+  existing: Record<string, unknown> | null,
+  incoming: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!existing && !incoming) return null;
+  if (!incoming) return existing;
+  if (!existing) return { ...incoming };
+
+  const merged: Record<string, unknown> = { ...existing };
+  for (const [key, value] of Object.entries(incoming)) {
+    const current = merged[key];
+    const isEmpty =
+      current === undefined ||
+      current === null ||
+      (typeof current === "string" && current.trim() === "");
+    if (isEmpty && value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }
 
 function parseTagsJson(raw: string | null | undefined): string[] {
@@ -222,6 +248,8 @@ function resolveMediaItem(base: {
     posterUrl = base.posterUrl;
   }
 
+  const metadata = parseJsonObject(base.metadataJson);
+
   return {
     id: base.id,
     kind: base.kind,
@@ -248,7 +276,13 @@ function resolveMediaItem(base: {
       overrides && "episodeCount" in overrides
         ? (overrides.episodeCount ?? null)
         : base.episodeCount,
-    metadata: parseJsonObject(base.metadataJson),
+    externalUrl: resolveCanonicalExternalUrl({
+      kind: base.kind,
+      provider: base.provider,
+      externalId: base.externalId,
+      metadata,
+    }),
+    metadata,
     overrides,
     createdAt: base.createdAt,
     updatedAt: base.updatedAt,
@@ -795,6 +829,10 @@ export class ScrobblDatabase {
 
     if (existing) {
       // Only refresh upstream base columns — user overrides and local posters are preserved.
+      const mergedMetadata = mergeMissingMetadata(
+        parseJsonObject(existing.metadataJson),
+        input.metadata,
+      );
       const next = {
         title: input.title || existing.title,
         subtitle:
@@ -805,9 +843,7 @@ export class ScrobblDatabase {
           existing.runtimeMinutes ?? (input.runtimeMinutes ?? null),
         pageCount: existing.pageCount ?? (input.pageCount ?? null),
         episodeCount: existing.episodeCount ?? (input.episodeCount ?? null),
-        metadataJson:
-          existing.metadataJson ??
-          (input.metadata ? JSON.stringify(input.metadata) : null),
+        metadataJson: mergedMetadata ? JSON.stringify(mergedMetadata) : null,
         updatedAt: now,
       };
       this.db
@@ -960,6 +996,71 @@ export class ScrobblDatabase {
     now = Date.now(),
   ): MediaItem | null {
     return this.applyMediaItemOverrides(id, patch, now)?.item ?? null;
+  }
+
+  listIgdbItemsMissingUrl(): Array<{ id: string; externalId: string }> {
+    const rows = this.sqlite
+      .prepare(
+        `
+        SELECT id, external_id, metadata_json
+        FROM media_items
+        WHERE provider = 'igdb' AND kind = 'game'
+        `,
+      )
+      .all() as {
+      id: string;
+      external_id: string;
+      metadata_json: string | null;
+    }[];
+
+    const missing: Array<{ id: string; externalId: string }> = [];
+    for (const row of rows) {
+      if (!/^\d+$/.test(row.external_id)) continue;
+      const meta = parseJsonObject(row.metadata_json);
+      const hasUrl =
+        typeof meta?.url === "string" &&
+        (meta.url.trim().startsWith("https://") ||
+          meta.url.trim().startsWith("http://"));
+      const hasSlug =
+        typeof meta?.slug === "string" && meta.slug.trim().length > 0;
+      if (!hasUrl && !hasSlug) {
+        missing.push({ id: row.id, externalId: row.external_id });
+      }
+    }
+    return missing;
+  }
+
+  mergeMediaItemMetadata(
+    id: string,
+    patch: Record<string, unknown>,
+    now = Date.now(),
+  ): MediaItem | null {
+    const existing = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(eq(schema.mediaItems.id, id))
+      .get();
+    if (!existing) return null;
+
+    const merged = mergeMissingMetadata(
+      parseJsonObject(existing.metadataJson),
+      patch,
+    );
+    const nextMetadataJson = merged ? JSON.stringify(merged) : null;
+    if (nextMetadataJson === existing.metadataJson) {
+      return mapMediaItemRow(existing);
+    }
+
+    const next = {
+      metadataJson: nextMetadataJson,
+      updatedAt: now,
+    };
+    this.db
+      .update(schema.mediaItems)
+      .set(next)
+      .where(eq(schema.mediaItems.id, id))
+      .run();
+    return mapMediaItemRow({ ...existing, ...next });
   }
 
   setItemLocalPoster(
@@ -1250,6 +1351,11 @@ export class ScrobblDatabase {
             posterUrl: linkedGameItem
               ? linkedGameItem.posterUrl
               : gameRow.posterUrl,
+            externalUrl: resolveGameNowPlayingExternalUrl({
+              platform: gameRow.platform,
+              externalGameId: gameRow.externalGameId,
+              linkedItem: linkedGameItem,
+            }),
             startedAt: gameRow.startedAt,
             updatedAt: gameRow.updatedAt,
           }

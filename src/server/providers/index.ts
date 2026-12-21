@@ -131,15 +131,24 @@ export function createMetadataProviders(
     runtimeMinutes?: number | null;
     metadata?: Record<string, unknown> | null;
   }): Promise<ProviderMediaCandidate | null> => {
-    if (input.provider !== "tmdb" || !input.externalId || !tmdb.configured) {
-      return null;
-    }
+    if (!input.externalId) return null;
     try {
-      if (input.kind === "movie" && input.runtimeMinutes == null) {
-        return await tmdb.getMovieDetail(input.externalId);
+      if (input.provider === "tmdb" && tmdb.configured) {
+        if (input.kind === "movie" && input.runtimeMinutes == null) {
+          return await tmdb.getMovieDetail(input.externalId);
+        }
+        if (input.kind === "tv" && !input.metadata?.seasons) {
+          return await tmdb.getTvDetail(input.externalId);
+        }
       }
-      if (input.kind === "tv" && !input.metadata?.seasons) {
-        return await tmdb.getTvDetail(input.externalId);
+      if (
+        input.provider === "igdb" &&
+        input.kind === "game" &&
+        igdb.configured &&
+        !input.metadata?.url &&
+        !input.metadata?.slug
+      ) {
+        return await igdb.getGameById(input.externalId);
       }
     } catch {
       // Never block logging if upstream detail enrichment fails

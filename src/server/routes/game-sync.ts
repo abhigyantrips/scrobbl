@@ -134,6 +134,7 @@ export function registerGameSyncRoutes(
         title: body.title,
         posterUrl: body.posterUrl ?? null,
         year: body.year ?? null,
+        metadata: body.metadata ?? null,
       });
 
       const created = db.createConsumptionLog({

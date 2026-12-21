@@ -224,6 +224,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     registerReadApiRoutes(app, {
       db,
       guards,
+      igdb: providers.igdb,
       defaultTimezone,
       publicOrigin: options.publicOrigin,
       postersDir,

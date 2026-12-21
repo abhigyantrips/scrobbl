@@ -6,10 +6,14 @@ import {
 
 const TWITCH_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const IGDB_BASE_URL = "https://api.igdb.com/v4";
+const IGDB_GAME_FIELDS =
+  "name,slug,url,first_release_date,cover.image_id,genres.name,platforms.name";
 
 type IgdbGameRecord = {
   id: number;
   name?: string;
+  slug?: string;
+  url?: string;
   first_release_date?: number;
   cover?: { image_id?: string };
   genres?: { name: string }[];
@@ -24,6 +28,8 @@ type CachedToken = {
 export type IgdbProvider = {
   readonly configured: boolean;
   searchGames: (query: string) => Promise<ProviderMediaCandidate[]>;
+  getGameById: (externalId: string) => Promise<ProviderMediaCandidate | null>;
+  getGamesByIds: (externalIds: string[]) => Promise<ProviderMediaCandidate[]>;
   findGameBySteamAppId: (
     steamAppId: string,
   ) => Promise<ProviderMediaCandidate | null>;
@@ -41,6 +47,16 @@ function mapIgdbGame(game: IgdbGameRecord): ProviderMediaCandidate {
       ? new Date(game.first_release_date * 1000).getUTCFullYear()
       : null;
   const coverId = game.cover?.image_id;
+  const rawUrl = game.url?.trim() || null;
+  const slug =
+    game.slug?.trim() ||
+    (rawUrl?.match(/\/games\/([^/?#]+)/)?.[1]?.trim() ?? null);
+  const url =
+    rawUrl && (rawUrl.startsWith("https://") || rawUrl.startsWith("http://"))
+      ? rawUrl
+      : slug
+        ? `https://www.igdb.com/games/${encodeURIComponent(slug)}`
+        : null;
 
   return {
     kind: "game",
@@ -58,6 +74,8 @@ function mapIgdbGame(game: IgdbGameRecord): ProviderMediaCandidate {
     metadata: {
       genres,
       platforms,
+      ...(slug ? { slug } : {}),
+      ...(url ? { url } : {}),
     },
   };
 }
@@ -158,9 +176,42 @@ export function createIgdbProvider(options: {
     const escaped = escapeIgdbString(query);
     const games = await queryIgdb<IgdbGameRecord[]>(
       "games",
-      `search "${escaped}"; fields name,first_release_date,cover.image_id,genres.name,platforms.name; limit 10;`,
+      `search "${escaped}"; fields ${IGDB_GAME_FIELDS}; limit 10;`,
     );
     return games.map(mapIgdbGame);
+  };
+
+  const getGameById = async (
+    externalId: string,
+  ): Promise<ProviderMediaCandidate | null> => {
+    if (!clientId || !clientSecret || !/^\d+$/.test(externalId)) return null;
+    const games = await queryIgdb<IgdbGameRecord[]>(
+      "games",
+      `fields ${IGDB_GAME_FIELDS}; where id = ${externalId}; limit 1;`,
+    );
+    return games[0] ? mapIgdbGame(games[0]) : null;
+  };
+
+  const getGamesByIds = async (
+    externalIds: string[],
+  ): Promise<ProviderMediaCandidate[]> => {
+    if (!clientId || !clientSecret) return [];
+    const validIds = Array.from(
+      new Set(
+        externalIds.map((id) => id.trim()).filter((id) => /^\d+$/.test(id)),
+      ),
+    );
+    if (validIds.length === 0) return [];
+    const results: ProviderMediaCandidate[] = [];
+    for (let i = 0; i < validIds.length; i += 500) {
+      const chunk = validIds.slice(i, i + 500);
+      const games = await queryIgdb<IgdbGameRecord[]>(
+        "games",
+        `fields ${IGDB_GAME_FIELDS}; where id = (${chunk.join(",")}); limit ${chunk.length};`,
+      );
+      results.push(...games.map(mapIgdbGame));
+    }
+    return results;
   };
 
   const findGameBySteamAppId = async (
@@ -169,15 +220,11 @@ export function createIgdbProvider(options: {
     if (!clientId || !clientSecret || !/^\d+$/.test(steamAppId)) return null;
     const externals = await queryIgdb<{ game?: number }[]>(
       "external_games",
-      `fields game; where category = 1 & uid = "${steamAppId}"; limit 1;`,
+      `fields game; where external_game_source = 1 & uid = "${steamAppId}"; limit 1;`,
     );
     const gameId = externals[0]?.game;
     if (!gameId) return null;
-    const games = await queryIgdb<IgdbGameRecord[]>(
-      "games",
-      `fields name,first_release_date,cover.image_id,genres.name,platforms.name; where id = ${gameId}; limit 1;`,
-    );
-    return games[0] ? mapIgdbGame(games[0]) : null;
+    return getGameById(String(gameId));
   };
 
   return {
@@ -185,6 +232,8 @@ export function createIgdbProvider(options: {
       return Boolean(clientId && clientSecret);
     },
     searchGames,
+    getGameById,
+    getGamesByIds,
     findGameBySteamAppId,
   };
 }

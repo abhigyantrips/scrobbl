@@ -185,6 +185,7 @@ export const gameSessionWebhookSchema = z.object({
   source: z.enum(["manual", "steam", "epic", "webhook"]).default("webhook"),
   posterUrl: optionalPosterUrlSchema,
   year: z.number().int().min(1970).max(2200).nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   rating: ratingSchema.nullable().optional(),
   note: z.string().trim().max(2000).nullable().optional(),
   tags: tagsArraySchema.optional(),

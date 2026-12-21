@@ -258,7 +258,13 @@ export function registerLogRoutes(
           pageCount: body.item.pageCount ?? enriched?.pageCount ?? null,
           episodeCount:
             body.item.episodeCount ?? enriched?.episodeCount ?? null,
-          metadata: body.item.metadata ?? enriched?.metadata ?? null,
+          metadata:
+            enriched?.metadata || body.item.metadata
+              ? {
+                  ...(enriched?.metadata ?? {}),
+                  ...(body.item.metadata ?? {}),
+                }
+              : null,
         };
       }
 

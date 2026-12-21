@@ -86,6 +86,7 @@ export type MediaItem = {
   runtimeMinutes: number | null;
   pageCount: number | null;
   episodeCount: number | null;
+  externalUrl: string | null;
   metadata: Record<string, unknown> | null;
   overrides: MediaItemOverrides | null;
   createdAt: number;
@@ -190,6 +191,7 @@ export type GameNowPlayingInfo = {
   itemId: string | null;
   gameName: string;
   posterUrl: string | null;
+  externalUrl: string | null;
   startedAt: number | null;
   updatedAt: number;
 };

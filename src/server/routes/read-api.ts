@@ -12,10 +12,14 @@ import {
 import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
 import { LOCAL_POSTER_URL_PREFIX, readLocalPoster } from "../posters.js";
+import type { IgdbProvider } from "../providers/igdb.js";
+
+const IGDB_BACKFILL_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
 
 export type ReadApiRoutesOptions = {
   db: ScrobblDatabase;
   guards: AuthGuards;
+  igdb?: IgdbProvider;
   defaultTimezone: string;
   publicOrigin?: string;
   postersDir: string;
@@ -143,7 +147,65 @@ export function registerReadApiRoutes(
   app: FastifyInstance,
   options: ReadApiRoutesOptions,
 ): void {
-  const { db, guards, defaultTimezone, publicOrigin, postersDir } = options;
+  const { db, guards, igdb, defaultTimezone, publicOrigin, postersDir } =
+    options;
+
+  const igdbBackfillAttemptedAt = new Map<string, number>();
+  let inflightIgdbBackfill: Promise<void> | null = null;
+
+  const ensureIgdbMetadataBackfilled = async (): Promise<void> => {
+    if (!igdb?.configured) return;
+    if (inflightIgdbBackfill) {
+      await inflightIgdbBackfill;
+      return;
+    }
+
+    const now = Date.now();
+    const pending = db
+      .listIgdbItemsMissingUrl()
+      .filter(
+        (item) =>
+          now - (igdbBackfillAttemptedAt.get(item.id) ?? 0) >=
+          IGDB_BACKFILL_RETRY_COOLDOWN_MS,
+      );
+    if (pending.length === 0) return;
+
+    inflightIgdbBackfill = (async () => {
+      for (const item of pending) {
+        igdbBackfillAttemptedAt.set(item.id, now);
+      }
+      try {
+        const fetched = await igdb.getGamesByIds(
+          pending.map((item) => item.externalId),
+        );
+        const byExternalId = new Map(
+          fetched.map((game) => [game.externalId, game]),
+        );
+        for (const item of pending) {
+          const match = byExternalId.get(item.externalId);
+          if (!match?.metadata) continue;
+          const patch: Record<string, unknown> = {};
+          if (typeof match.metadata.slug === "string" && match.metadata.slug) {
+            patch.slug = match.metadata.slug;
+          }
+          if (typeof match.metadata.url === "string" && match.metadata.url) {
+            patch.url = match.metadata.url;
+          }
+          if (Object.keys(patch).length > 0) {
+            db.mergeMediaItemMetadata(item.id, patch);
+          }
+        }
+      } catch {
+        // Never fail a read API request if IGDB backfill fails
+      }
+    })();
+
+    try {
+      await inflightIgdbBackfill;
+    } finally {
+      inflightIgdbBackfill = null;
+    }
+  };
 
   app.get<{ Params: { filename: string } }>(
     "/api/v1/posters/:filename",
@@ -175,6 +237,7 @@ export function registerReadApiRoutes(
     "/api/v1/now-playing",
     { preHandler: guards.requireRead },
     async (request, reply) => {
+      await ensureIgdbMetadataBackfilled();
       const raw = db.getNowPlaying();
       const payload =
         request.headers.authorization && raw.game?.posterUrl
@@ -203,6 +266,7 @@ export function registerReadApiRoutes(
     { preHandler: guards.requireRead },
     async (request, reply) => {
       const { range } = overviewQuerySchema.parse(request.query);
+      await ensureIgdbMetadataBackfilled();
       const raw = db.getOverview(range, defaultTimezone);
       const payload = request.headers.authorization
         ? {
@@ -244,6 +308,7 @@ export function registerReadApiRoutes(
     { preHandler: guards.requireRead },
     async (request, reply) => {
       const query = diaryQuerySchema.parse(request.query);
+      await ensureIgdbMetadataBackfilled();
       const raw = db.getDiary({
         kind: query.kind,
         tag: query.tag,
@@ -300,6 +365,7 @@ export function registerReadApiRoutes(
     "/api/v1/items/:id",
     { preHandler: guards.requireRead },
     async (request, reply) => {
+      await ensureIgdbMetadataBackfilled();
       const raw = db.getItemDetail(request.params.id);
       if (!raw) {
         return reply.code(404).send({ error: "Item not found" });
@@ -323,6 +389,7 @@ export function registerReadApiRoutes(
     "/api/v1/feed.json",
     { preHandler: guards.requireRead },
     async (request, reply) => {
+      await ensureIgdbMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
       const logs = db.getRecentLogsForFeed(50);
@@ -342,6 +409,9 @@ export function registerReadApiRoutes(
           return {
             id: log.id,
             url: `${origin}/item/${encodeURIComponent(log.itemId)}`,
+            ...(log.item.externalUrl
+              ? { external_url: log.item.externalUrl }
+              : {}),
             title: `${log.item.title} (${badge})`,
             summary,
             content_text: contentText,
@@ -372,6 +442,7 @@ export function registerReadApiRoutes(
     "/api/v1/feed.xml",
     { preHandler: guards.requireRead },
     async (request, reply) => {
+      await ensureIgdbMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
       const logs = db.getRecentLogsForFeed(50);
@@ -397,6 +468,11 @@ export function registerReadApiRoutes(
             `    <id>urn:scrobbl:log:${escapeXml(log.id)}</id>`,
             `    <title>${escapeXml(`${log.item.title} (${badge})`)}</title>`,
             `    <link href="${escapeXml(itemUrl)}" rel="alternate"/>`,
+            ...(log.item.externalUrl
+              ? [
+                  `    <link href="${escapeXml(log.item.externalUrl)}" rel="related"/>`,
+                ]
+              : []),
             `    <updated>${publishedIso}</updated>`,
             `    <published>${publishedIso}</published>`,
             `    <summary type="text">${escapeXml(body)}</summary>`,

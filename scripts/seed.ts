@@ -113,6 +113,10 @@ try {
     subtitle: "PC (Microsoft Windows)",
     year: 2011,
     posterUrl: "https://images.igdb.com/igdb/image/upload/t_cover_big/co8fu7.jpg",
+    metadata: {
+      slug: "minecraft",
+      url: "https://www.igdb.com/games/minecraft",
+    },
   });
 
   const hades2 = db.upsertMediaItem({
@@ -124,6 +128,11 @@ try {
     year: 2024,
     posterUrl:
       "https://cdn.cloudflare.steamstatic.com/steam/apps/1145350/library_600x900_2x.jpg",
+    metadata: {
+      slug: "hades-ii",
+      url: "https://www.igdb.com/games/hades-ii",
+      steamAppId: "1145350",
+    },
   });
 
   const alanWake2 = db.upsertMediaItem({
