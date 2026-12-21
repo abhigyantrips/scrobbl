@@ -29,9 +29,11 @@ import {
 import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
+import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 export function DiaryPage() {
@@ -75,7 +77,6 @@ export function DiaryPage() {
     },
   });
 
-  // Merge paginated day groups seamlessly across cursor pages
   const mergedDays = useMemo(() => {
     const map = new Map<string, DiaryDayGroup>();
     for (const page of diaryQuery.data?.pages ?? []) {
@@ -98,157 +99,160 @@ export function DiaryPage() {
   const totalCount = diaryQuery.data?.pages[0]?.totalCount ?? 0;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <main className="page-shell space-y-6">
+      <div className="page-heading">
         <div>
-          <h1 className="font-serif text-2xl font-medium tracking-tight">
-            Diary
-          </h1>
-          <p className="text-sm text-muted-foreground tabular-nums">
+          <h1>Diary</h1>
+          <p className="tabular-nums">
             {totalCount} {totalCount === 1 ? "entry" : "entries"} matching
             current filters
           </p>
         </div>
         <Button
-          size="sm"
+          variant="default"
+          className="control-sized px-4"
           onClick={() =>
             openQuickLog({ kind: kind === "all" ? undefined : kind })
           }
         >
-          <HugeiconsIcon icon={Add01Icon} size={15} />
+          <HugeiconsIcon icon={Add01Icon} size={16} />
           Log entry
         </Button>
       </div>
 
-      {/* Category tabs */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            setKind("all");
-            setTag("");
-          }}
-          className={cn(
-            "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
-            kind === "all"
-              ? "border-primary bg-primary text-primary-foreground"
-              : "bg-card text-muted-foreground hover:text-foreground",
-          )}
-        >
-          All
-        </button>
-        {MEDIA_KINDS.map((k) => (
+      {/* Filters Panel */}
+      <Card size="sm" className="gap-4">
+        {/* Category pills */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            key={k}
             type="button"
             onClick={() => {
-              setKind(k);
+              setKind("all");
               setTag("");
             }}
             className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
-              kind === k
+              "rounded-[var(--radius)] border px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer",
+              kind === "all"
                 ? "border-primary bg-primary text-primary-foreground"
-                : "bg-card text-muted-foreground hover:text-foreground",
+                : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
             )}
           >
-            {MEDIA_KIND_LABELS[k]}
+            All
           </button>
-        ))}
-      </div>
-
-      {/* Search & date filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <div className="relative sm:col-span-6">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-            <HugeiconsIcon icon={Search01Icon} size={15} />
-          </span>
-          <Input
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Filter by title or note…"
-            className="pl-9"
-          />
-        </div>
-        <div className="sm:col-span-3">
-          <Input
-            type="date"
-            aria-label="From date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-          />
-        </div>
-        <div className="sm:col-span-3">
-          <Input
-            type="date"
-            aria-label="To date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Tag filter chips */}
-      {availableTags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tag ? (
+          {MEDIA_KINDS.map((k) => (
             <button
+              key={k}
               type="button"
-              onClick={() => setTag("")}
-              className="rounded-md border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Clear #{tag}
-            </button>
-          ) : null}
-          {availableTags.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTag(tag === t ? "" : t)}
+              onClick={() => {
+                setKind(k);
+                setTag("");
+              }}
               className={cn(
-                "rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer",
-                tag === t
+                "rounded-[var(--radius)] border px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer",
+                kind === k
                   ? "border-primary bg-primary text-primary-foreground"
-                  : "bg-card text-muted-foreground hover:text-foreground",
+                  : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
               )}
             >
-              #{t}
+              {MEDIA_KIND_LABELS[k]}
             </button>
           ))}
         </div>
-      ) : null}
+
+        {/* Search & date filters */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="search-field sm:col-span-6">
+            <HugeiconsIcon
+              icon={Search01Icon}
+              size={16}
+              className="shrink-0"
+            />
+            <Input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Filter by title or note…"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <Input
+              type="date"
+              aria-label="From date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <Input
+              type="date"
+              aria-label="To date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Tag filter chips */}
+        {availableTags.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border">
+            {tag ? (
+              <button
+                type="button"
+                onClick={() => setTag("")}
+                className="rounded-md border border-border bg-background px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                Clear #{tag}
+              </button>
+            ) : null}
+            {availableTags.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTag(tag === t ? "" : t)}
+                className={cn(
+                  "rounded-md border px-2.5 py-1 text-sm font-medium transition-colors cursor-pointer",
+                  tag === t
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
+                )}
+              >
+                #{t}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </Card>
 
       {/* Chronological Feed */}
       {diaryQuery.isLoading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">
-          Loading diary…
-        </p>
+        <div className="loading-state">Loading diary…</div>
       ) : mergedDays.length === 0 ? (
-        <div className="rounded-xl border bg-card py-14 text-center space-y-3">
-          <p className="text-sm text-muted-foreground">
-            No consumption logs match your filters.
-          </p>
-          <Button size="sm" variant="outline" onClick={() => openQuickLog()}>
-            Log something
-          </Button>
-        </div>
+        <Card>
+          <Empty
+            text="No consumption logs match your filters."
+            action={
+              <Button variant="outline" onClick={() => openQuickLog()}>
+                Log something
+              </Button>
+            }
+          />
+        </Card>
       ) : (
-        <div className="space-y-7">
+        <div className="space-y-8">
           {mergedDays.map((group) => (
-            <section key={group.date} className="space-y-2.5">
-              <h2 className="font-serif text-sm font-medium text-muted-foreground border-b pb-1.5 tabular-nums">
+            <section key={group.date} className="space-y-3">
+              <h2 className="text-sm font-semibold text-muted-foreground border-b border-border pb-2 tabular-nums">
                 {formatDiaryDayHeading(group.date)}
               </h2>
-              <ul className="space-y-2">
+              <ul className="space-y-2.5">
                 {group.entries.map((entry) => {
                   const sourceLabel = formatSourceLabel(entry.source);
                   const isConfirming = confirmDeleteId === entry.id;
                   return (
                     <li
                       key={entry.id}
-                      className="group rounded-xl border bg-card px-3.5 py-3 shadow-2xs transition-colors hover:border-foreground/20"
+                      className="group rounded-[var(--panel-radius)] border border-border bg-card px-4 py-3.5 transition-colors hover:border-foreground/25"
                     >
-                      <div className="flex items-start gap-3">
+                      <div className="flex items-start gap-3.5">
                         <Link
                           to="/item/$id"
                           params={{ id: entry.itemId }}
@@ -262,33 +266,34 @@ export function DiaryPage() {
                           />
                         </Link>
 
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-2 min-w-0">
                               <Link
                                 to="/item/$id"
                                 params={{ id: entry.itemId }}
-                                className="truncate font-medium text-sm sm:text-base hover:underline"
+                                className="truncate font-semibold text-base text-foreground hover:underline"
                               >
                                 {entry.item.title}
                               </Link>
                               {entry.item.year ? (
-                                <span className="text-xs text-muted-foreground tabular-nums">
+                                <span className="text-sm text-muted-foreground tabular-nums">
                                   {entry.item.year}
                                 </span>
                               ) : null}
                             </div>
 
-                            <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                               <Button
-                                size="xs"
+                                size="icon-sm"
                                 variant="ghost"
                                 onClick={() =>
                                   openQuickLog({ editLog: entry })
                                 }
                                 title="Edit entry"
+                                aria-label="Edit entry"
                               >
-                                <HugeiconsIcon icon={Edit02Icon} size={13} />
+                                <HugeiconsIcon icon={Edit02Icon} size={15} />
                               </Button>
                               {isConfirming ? (
                                 <>
@@ -312,27 +317,31 @@ export function DiaryPage() {
                                 </>
                               ) : (
                                 <Button
-                                  size="xs"
+                                  size="icon-sm"
                                   variant="ghost"
                                   onClick={() => setConfirmDeleteId(entry.id)}
                                   title="Delete entry"
+                                  aria-label="Delete entry"
                                 >
                                   <HugeiconsIcon
                                     icon={Delete02Icon}
-                                    size={13}
+                                    size={15}
                                   />
                                 </Button>
                               )}
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             <Badge className={MEDIA_KIND_COLORS[entry.kind].badge}>
                               {formatLogUnit(entry)}
                             </Badge>
                             {entry.rating != null ? (
-                              <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
-                                <HugeiconsIcon icon={StarIcon} size={11} />
+                              <Badge
+                                variant="outline"
+                                className="text-amber-600 dark:text-amber-400"
+                              >
+                                <HugeiconsIcon icon={StarIcon} size={13} />
                                 {entry.rating}
                               </Badge>
                             ) : null}
@@ -344,7 +353,7 @@ export function DiaryPage() {
                                 key={t}
                                 type="button"
                                 onClick={() => setTag(t)}
-                                className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                                className="rounded-md bg-secondary px-2 py-0.5 text-sm text-secondary-foreground hover:bg-[var(--control-hover)] transition-colors cursor-pointer"
                               >
                                 #{t}
                               </button>
@@ -352,7 +361,7 @@ export function DiaryPage() {
                           </div>
 
                           {entry.note ? (
-                            <p className="text-sm text-muted-foreground whitespace-pre-wrap pt-1">
+                            <p className="text-sm text-muted-foreground whitespace-pre-wrap pt-1 leading-relaxed">
                               {entry.note}
                             </p>
                           ) : null}

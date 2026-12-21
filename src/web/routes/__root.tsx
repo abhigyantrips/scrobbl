@@ -71,11 +71,7 @@ function RootLayout() {
   }, [data?.authenticated, isLoading, navigate, pathname]);
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
-        Loading…
-      </div>
-    );
+    return <div className="loading-state min-h-screen">Loading…</div>;
   }
 
   const isAuthenticated = Boolean(data?.authenticated);
@@ -87,7 +83,7 @@ function RootLayout() {
         {isLoginRoute ? (
           isAuthenticated ? null : <Outlet />
         ) : !isAuthenticated ? (
-          <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+          <div className="loading-state min-h-screen">
             Redirecting to sign in…
           </div>
         ) : (

@@ -35,9 +35,17 @@ import {
 } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
+import { cn } from "@/lib/utils";
+import { SelectField } from "@/components/select-field";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
@@ -54,8 +62,8 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
   };
 
   return (
-    <Button size="xs" variant="outline" onClick={handleCopy}>
-      <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} size={13} />
+    <Button size="sm" variant="outline" onClick={handleCopy}>
+      <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} size={14} />
       {copied ? "Copied" : label}
     </Button>
   );
@@ -260,32 +268,37 @@ export function SettingsPage() {
   const scrobbleEndpoint = `${origin}/apis/listenbrainz`;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      <div>
-        <h1 className="font-serif text-2xl font-medium tracking-tight">
-          Settings
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Tokens, automatic game store sync, historical imports, and profile.
-        </p>
+    <main className="page-shell space-y-6">
+      <div className="page-heading">
+        <div>
+          <h1>Settings</h1>
+          <p>
+            Tokens, automatic game store sync, historical imports, and profile.
+          </p>
+        </div>
       </div>
 
       {/* 1. Game Store Sync (Steam & Epic Games) */}
       <Card>
         <CardHeader>
-          <CardTitle>Game Store Sync</CardTitle>
+          <div>
+            <CardTitle>Game Store Sync</CardTitle>
+            <CardDescription>
+              Automatic playtime diffing and live presence
+            </CardDescription>
+          </div>
           {syncQuery.data ? (
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <Badge variant="outline">
               Polls every {syncQuery.data.intervalMinutes}m
-            </span>
+            </Badge>
           ) : null}
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4">
           {/* Steam */}
-          <div className="rounded-lg border p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-medium">Steam</h3>
+          <div className="rounded-[var(--radius)] border border-border bg-background p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base font-medium text-foreground">Steam</h3>
                 {syncQuery.data?.steam.configured ? (
                   <Badge variant="success">Configured</Badge>
                 ) : (
@@ -293,7 +306,7 @@ export function SettingsPage() {
                 )}
               </div>
               <Button
-                size="xs"
+                size="sm"
                 variant="outline"
                 disabled={
                   !syncQuery.data?.steam.configured ||
@@ -301,13 +314,17 @@ export function SettingsPage() {
                 }
                 onClick={() => steamSyncMutation.mutate()}
               >
-                <HugeiconsIcon icon={RefreshIcon} size={13} />
+                <HugeiconsIcon
+                  icon={RefreshIcon}
+                  size={15}
+                  className={steamSyncMutation.isPending ? "spin" : undefined}
+                />
                 {steamSyncMutation.isPending ? "Syncing…" : "Sync Now"}
               </Button>
             </div>
 
             {syncQuery.data?.steam.configured ? (
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground tabular-nums">
                 <span>SteamID: {syncQuery.data.steam.steamId}</span>
                 <span>
                   Tracked games: {syncQuery.data.steam.trackedGames}
@@ -318,7 +335,7 @@ export function SettingsPage() {
                 </span>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 Set <code className="font-mono">STEAM_API_KEY</code> and{" "}
                 <code className="font-mono">STEAM_ID</code> in your environment
                 to enable automatic Steam playtime diffing and live Now Playing.
@@ -326,22 +343,24 @@ export function SettingsPage() {
             )}
 
             {steamSyncFeedback ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {steamSyncFeedback}
               </p>
             ) : null}
             {syncQuery.data?.steam.lastError ? (
-              <p className="text-xs text-destructive">
+              <p className="text-sm text-destructive">
                 Last error: {syncQuery.data.steam.lastError}
               </p>
             ) : null}
           </div>
 
           {/* Epic Games */}
-          <div className="rounded-lg border p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-medium">Epic Games</h3>
+          <div className="rounded-[var(--radius)] border border-border bg-background p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base font-medium text-foreground">
+                  Epic Games
+                </h3>
                 {syncQuery.data?.epic.connected ? (
                   <Badge variant="success">Connected</Badge>
                 ) : syncQuery.data?.epic.needsReconnect ? (
@@ -351,21 +370,27 @@ export function SettingsPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 {syncQuery.data?.epic.connected ? (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     disabled={epicSyncMutation.isPending}
                     onClick={() => epicSyncMutation.mutate()}
                   >
-                    <HugeiconsIcon icon={RefreshIcon} size={13} />
+                    <HugeiconsIcon
+                      icon={RefreshIcon}
+                      size={15}
+                      className={
+                        epicSyncMutation.isPending ? "spin" : undefined
+                      }
+                    />
                     {epicSyncMutation.isPending ? "Syncing…" : "Sync Now"}
                   </Button>
                 ) : null}
                 {syncQuery.data?.epic.accountId ? (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="ghost"
                     disabled={epicDisconnectMutation.isPending}
                     onClick={() => epicDisconnectMutation.mutate()}
@@ -377,7 +402,7 @@ export function SettingsPage() {
             </div>
 
             {syncQuery.data?.epic.connected ? (
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground tabular-nums">
                 <span>Account: {syncQuery.data.epic.accountId}</span>
                 <span>Tracked games: {syncQuery.data.epic.trackedGames}</span>
                 <span>
@@ -386,33 +411,37 @@ export function SettingsPage() {
                 </span>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                <p className="text-xs text-muted-foreground">
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   1. Open Epic&apos;s authorization page, sign in, and copy the{" "}
                   <code className="font-mono">authorizationCode</code> value
                   from the JSON response. 2. Paste it below.
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   {syncQuery.data?.epic.authorizeUrl ? (
                     <a
                       href={syncQuery.data.epic.authorizeUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium hover:bg-muted"
+                      data-slot="button"
+                      data-variant="outline"
+                      className={cn(
+                        buttonVariants({ variant: "outline" }),
+                        "hover:no-underline",
+                      )}
                     >
-                      <HugeiconsIcon icon={LinkSquare02Icon} size={13} />
+                      <HugeiconsIcon icon={LinkSquare02Icon} size={15} />
                       Open Epic Login
                     </a>
                   ) : null}
-                  <div className="flex flex-1 min-w-52 gap-1.5">
+                  <div className="flex flex-1 min-w-56 gap-2">
                     <Input
                       value={epicCode}
                       onChange={(e) => setEpicCode(e.target.value)}
                       placeholder="Paste authorizationCode…"
-                      className="h-8 text-xs"
                     />
                     <Button
-                      size="sm"
+                      variant="default"
                       disabled={
                         !epicCode.trim() || epicConnectMutation.isPending
                       }
@@ -428,10 +457,12 @@ export function SettingsPage() {
             )}
 
             {epicSyncFeedback ? (
-              <p className="text-xs text-muted-foreground">{epicSyncFeedback}</p>
+              <p className="text-sm text-muted-foreground">
+                {epicSyncFeedback}
+              </p>
             ) : null}
             {syncQuery.data?.epic.lastError ? (
-              <p className="text-xs text-destructive">
+              <p className="text-sm text-destructive">
                 Last error: {syncQuery.data.epic.lastError}
               </p>
             ) : null}
@@ -442,15 +473,22 @@ export function SettingsPage() {
       {/* 2. API & Scrobble Tokens */}
       <Card>
         <CardHeader>
-          <CardTitle>API & Scrobble Tokens</CardTitle>
+          <div>
+            <CardTitle>API & Scrobble Tokens</CardTitle>
+            <CardDescription>
+              Scoped tokens for read APIs and ListenBrainz scrobblers
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <form
             onSubmit={handleCreateToken}
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-wrap items-end gap-3"
           >
-            <div className="flex-1 min-w-44">
-              <label className="text-xs text-muted-foreground">Label</label>
+            <div className="flex-1 min-w-48 space-y-1.5">
+              <label className="block text-sm text-muted-foreground">
+                Label
+              </label>
               <Input
                 required
                 value={tokenLabel}
@@ -458,38 +496,40 @@ export function SettingsPage() {
                 placeholder="e.g. abhi.now website or Pano Scrobbler"
               />
             </div>
-            <div>
-              <label className="text-xs text-muted-foreground block">
+            <div className="w-full sm:w-64 space-y-1.5">
+              <label className="block text-sm text-muted-foreground">
                 Scope
               </label>
-              <select
+              <SelectField
+                label="Token scope"
                 value={tokenScope}
-                onChange={(e) => setTokenScope(e.target.value as TokenScope)}
-                className="h-9 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-              >
-                <option value="read">read (/api/v1/*)</option>
-                <option value="scrobble">scrobble (ListenBrainz & games)</option>
-              </select>
+                onValueChange={(next) => setTokenScope(next as TokenScope)}
+                options={[
+                  { value: "read", label: "read (/api/v1/*)" },
+                  { value: "scrobble", label: "scrobble (ListenBrainz & games)" },
+                ]}
+              />
             </div>
             <Button
               type="submit"
+              variant="default"
               disabled={!tokenLabel.trim() || createTokenMutation.isPending}
             >
-              <HugeiconsIcon icon={Key01Icon} size={14} />
+              <HugeiconsIcon icon={Key01Icon} size={15} />
               Create token
             </Button>
           </form>
 
           {revealedToken ? (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/8 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
+            <div className="rounded-[var(--radius)] border border-border bg-[var(--success)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-[var(--success-foreground)]">
                   Token created for {revealedToken.label} ({revealedToken.scope}
                   ) — copy it now, it will not be shown again:
                 </p>
                 <CopyButton text={revealedToken.rawToken} />
               </div>
-              <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-xs select-all border">
+              <pre className="overflow-x-auto rounded-lg bg-card p-3 font-mono text-sm text-foreground select-all border border-border">
                 {revealedToken.rawToken}
               </pre>
             </div>
@@ -497,15 +537,17 @@ export function SettingsPage() {
 
           {/* Token list */}
           {tokensQuery.data && tokensQuery.data.tokens.length > 0 ? (
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y divide-border rounded-[var(--radius)] border border-border overflow-hidden">
               {tokensQuery.data.tokens.map((tok) => (
                 <li
                   key={tok.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm bg-background"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium truncate">{tok.label}</span>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground truncate">
+                        {tok.label}
+                      </span>
                       <Badge
                         variant={tok.scope === "read" ? "secondary" : "outline"}
                       >
@@ -515,16 +557,15 @@ export function SettingsPage() {
                         <Badge variant="destructive">Revoked</Badge>
                       ) : null}
                     </div>
-                    <p className="text-xs text-muted-foreground font-mono tabular-nums">
+                    <p className="text-sm text-muted-foreground font-mono tabular-nums">
                       {tok.tokenPrefix}… · Last used:{" "}
                       {formatRelativeTime(tok.lastUsedAt)}
                     </p>
                   </div>
                   {!tok.revokedAt ? (
                     <Button
-                      size="xs"
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive"
+                      size="sm"
+                      variant="destructive"
                       disabled={revokeTokenMutation.isPending}
                       onClick={() => revokeTokenMutation.mutate(tok.id)}
                     >
@@ -535,47 +576,43 @@ export function SettingsPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               No tokens created yet.
             </p>
           )}
 
           {/* Integration snippets */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-            <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium">
-                  Read API Snippet (abhi.now)
-                </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div className="code-panel">
+              <div className="code-panel-header">
+                <span>Read API Snippet (abhi.now)</span>
                 <CopyButton text={readSnippet} />
               </div>
-              <pre className="overflow-x-auto text-[11px] font-mono text-muted-foreground">
-                {readSnippet}
+              <pre className="font-mono">
+                <code>{readSnippet}</code>
               </pre>
-              <p className="text-[11px] text-muted-foreground">
+              <div className="code-panel-note">
                 Endpoints: <code>/api/v1/overview</code>,{" "}
                 <code>/api/v1/diary</code>, <code>/api/v1/music</code>,{" "}
                 <code>/api/v1/now-playing</code>, <code>/api/v1/feed.json</code>
-              </p>
+              </div>
             </div>
 
-            <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium">
-                  ListenBrainz Scrobble Endpoint
-                </span>
+            <div className="code-panel">
+              <div className="code-panel-header">
+                <span>ListenBrainz Scrobble Endpoint</span>
                 <CopyButton text={scrobbleEndpoint} />
               </div>
-              <pre className="overflow-x-auto text-[11px] font-mono text-muted-foreground">
-                {scrobbleEndpoint}
+              <pre className="font-mono">
+                <code>{scrobbleEndpoint}</code>
               </pre>
-              <p className="text-[11px] text-muted-foreground">
+              <div className="code-panel-note">
                 Point Pano Scrobbler, Web Scrobbler, Navidrome, or{" "}
                 <code>multi-scrobbler</code> to this base URL (or{" "}
                 <code>{origin}</code>) with a <code>scrobble</code> token —
                 clients append <code>/1/validate-token</code> and{" "}
                 <code>/1/submit-listens</code> automatically.
-              </p>
+              </div>
             </div>
           </div>
         </CardContent>
@@ -584,18 +621,25 @@ export function SettingsPage() {
       {/* 3. Metadata Provider Health */}
       <Card>
         <CardHeader>
-          <CardTitle>Metadata Providers</CardTitle>
+          <div>
+            <CardTitle>Metadata Providers</CardTitle>
+            <CardDescription>
+              Upstream search & artwork integrations
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(settingsQuery.data?.providers ?? []).map((p) => (
               <div
                 key={p.provider}
-                className="flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5"
+                className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-background px-4 py-3"
               >
-                <div>
-                  <p className="text-sm font-medium">{p.label}</p>
-                  <p className="text-xs text-muted-foreground">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    {p.label}
+                  </p>
+                  <p className="text-sm text-muted-foreground truncate">
                     {p.note || p.kinds.join(", ")}
                   </p>
                 </div>
@@ -611,23 +655,35 @@ export function SettingsPage() {
       {/* 4. Imports & Export */}
       <Card>
         <CardHeader>
-          <CardTitle>Imports & Backup Export</CardTitle>
+          <div>
+            <CardTitle>Imports & Backup Export</CardTitle>
+            <CardDescription>
+              Bring in listening history or download a portable archive
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border p-3.5">
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background p-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
                 Spotify Extended Streaming History
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 Upload one or more{" "}
                 <code className="font-mono">Streaming_History_Audio_*.json</code>{" "}
                 files. Skips (&lt;30s), podcasts, and ±120s duplicates are
                 filtered automatically.
               </p>
             </div>
-            <label className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted cursor-pointer">
-              <HugeiconsIcon icon={Upload01Icon} size={14} />
+            <label
+              data-slot="button"
+              data-variant="outline"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "shrink-0 cursor-pointer",
+              )}
+            >
+              <HugeiconsIcon icon={Upload01Icon} size={15} />
               {importing ? "Importing…" : "Choose JSON files"}
               <input
                 type="file"
@@ -641,7 +697,7 @@ export function SettingsPage() {
           </div>
 
           {importSummary ? (
-            <p className="text-xs text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <p className="text-sm font-medium text-[var(--success-foreground)] tabular-nums">
               Imported {importSummary.imported.toLocaleString()} listens (
               {importSummary.skippedDuplicates.toLocaleString()} duplicates,{" "}
               {importSummary.skippedShort.toLocaleString()} skips &lt;30s,{" "}
@@ -650,13 +706,17 @@ export function SettingsPage() {
             </p>
           ) : null}
           {importError ? (
-            <p className="text-xs text-destructive">{importError}</p>
+            <p className="text-sm text-destructive" role="alert">
+              {importError}
+            </p>
           ) : null}
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border p-3.5">
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium">Full JSON Snapshot</p>
-              <p className="text-xs text-muted-foreground">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background p-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                Full JSON Snapshot
+              </p>
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 Download every media item, consumption log, and music listen as
                 a portable JSON archive.
               </p>
@@ -664,9 +724,14 @@ export function SettingsPage() {
             <a
               href="/api/export"
               download
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
+              data-slot="button"
+              data-variant="outline"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "shrink-0 hover:no-underline",
+              )}
             >
-              <HugeiconsIcon icon={Download01Icon} size={14} />
+              <HugeiconsIcon icon={Download01Icon} size={15} />
               Export JSON
             </a>
           </div>
@@ -676,13 +741,18 @@ export function SettingsPage() {
       {/* 5. Profile Settings */}
       <Card>
         <CardHeader>
-          <CardTitle>Profile</CardTitle>
+          <div>
+            <CardTitle>Profile</CardTitle>
+            <CardDescription>
+              Display details and ListenBrainz identity
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSaveProfile} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-muted-foreground">
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm text-muted-foreground">
                   Display name
                 </label>
                 <Input
@@ -691,8 +761,8 @@ export function SettingsPage() {
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
               </div>
-              <div>
-                <label className="text-xs text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className="block text-sm text-muted-foreground">
                   Username (ListenBrainz)
                 </label>
                 <Input
@@ -703,8 +773,8 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <div>
-              <label className="text-xs text-muted-foreground">
+            <div className="space-y-1.5">
+              <label className="block text-sm text-muted-foreground">
                 Bio / Tagline
               </label>
               <Textarea
@@ -715,8 +785,8 @@ export function SettingsPage() {
               />
             </div>
 
-            <div>
-              <label className="text-xs text-muted-foreground">
+            <div className="space-y-1.5">
+              <label className="block text-sm text-muted-foreground">
                 Timezone (IANA)
               </label>
               <Input
@@ -727,13 +797,15 @@ export function SettingsPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-xs text-muted-foreground">
-                {profileMessage ?? ""}
-              </span>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              {profileMessage ? (
+                <span className="text-sm text-muted-foreground">
+                  {profileMessage}
+                </span>
+              ) : null}
               <Button
                 type="submit"
-                size="sm"
+                variant="default"
                 disabled={saveProfile.isPending}
               >
                 {saveProfile.isPending ? "Saving…" : "Save profile"}

@@ -30,8 +30,10 @@ import { cn } from "@/lib/utils";
 import { KindIcon, MediaPoster } from "./media-poster";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent } from "./ui/dialog";
+import { Checkbox } from "./ui/checkbox";
+import { Dialog, DialogContent, DialogFooter } from "./ui/dialog";
 import { Input, Textarea } from "./ui/input";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
 type SelectedTarget =
   | {
@@ -695,10 +697,10 @@ export function QuickLogModal() {
             : "Record what happened on the day it happened."
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* Step 1: Category pills */}
           {!isEditing && !options.presetItem ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {MEDIA_KINDS.map((k) => {
                 const active = kind === k;
                 return (
@@ -714,13 +716,13 @@ export function QuickLogModal() {
                       setManualBaselineEpisodes("");
                     }}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                      "inline-flex items-center gap-1.5 rounded-[var(--radius)] border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
                       active
                         ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
                     )}
                   >
-                    <KindIcon kind={k} size={13} />
+                    <KindIcon kind={k} size={15} />
                     {MEDIA_KIND_SINGULAR[k]}
                   </button>
                 );
@@ -730,32 +732,33 @@ export function QuickLogModal() {
 
           {/* Step 2: Title search OR selected item summary */}
           {!selected ? (
-            <div className="space-y-2.5">
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                  <HugeiconsIcon icon={Search01Icon} size={15} />
-                </span>
+            <div className="space-y-3">
+              <div className="search-field">
+                <HugeiconsIcon
+                  icon={Search01Icon}
+                  size={16}
+                  className="shrink-0"
+                />
                 <Input
                   autoFocus
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={`Search ${MEDIA_KIND_SINGULAR[kind].toLowerCase()}s…`}
-                  className="pl-9"
                 />
               </div>
 
               {searchResultsQuery.isFetching ? (
-                <p className="text-xs text-muted-foreground px-1">Searching…</p>
+                <p className="text-sm text-muted-foreground px-1">Searching…</p>
               ) : null}
 
               {searchResultsQuery.data ? (
-                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                   {searchResultsQuery.data.results.map((item) => (
                     <button
                       key={`${item.source}-${item.provider}-${item.externalId}`}
                       type="button"
                       onClick={() => handleSelectSearchResult(item)}
-                      className="flex w-full items-center gap-3 rounded-lg border bg-background p-2 text-left hover:bg-muted/60 transition-colors cursor-pointer"
+                      className="flex w-full items-center gap-3 rounded-[var(--radius)] border border-border bg-background p-2.5 text-left hover:bg-secondary/70 transition-colors cursor-pointer"
                     >
                       <MediaPoster
                         src={item.posterUrl}
@@ -764,18 +767,18 @@ export function QuickLogModal() {
                         size="xs"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-medium">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-foreground">
                             {item.title}
                           </span>
                           {item.year ? (
-                            <span className="text-xs text-muted-foreground tabular-nums">
+                            <span className="text-sm text-muted-foreground tabular-nums">
                               {item.year}
                             </span>
                           ) : null}
                         </div>
                         {item.subtitle ? (
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="truncate text-sm text-muted-foreground">
                             {item.subtitle}
                           </p>
                         ) : null}
@@ -783,7 +786,7 @@ export function QuickLogModal() {
                       {item.source === "local" ? (
                         <Badge variant="success">Logged before</Badge>
                       ) : (
-                        <Badge variant="outline" className="uppercase text-[10px]">
+                        <Badge variant="outline" className="uppercase">
                           {item.provider}
                         </Badge>
                       )}
@@ -792,7 +795,7 @@ export function QuickLogModal() {
 
                   {!searchResultsQuery.isFetching &&
                   searchResultsQuery.data.results.length === 0 ? (
-                    <p className="text-xs text-muted-foreground px-1">
+                    <p className="text-sm text-muted-foreground px-1">
                       No matches found
                       {!searchResultsQuery.data.providerConfigured
                         ? " (upstream provider key not configured)"
@@ -803,37 +806,39 @@ export function QuickLogModal() {
                 </div>
               ) : null}
 
-              <div className="pt-1 flex items-center justify-between border-t">
-                <span className="text-xs text-muted-foreground">
+              <div className="pt-3 flex items-center justify-between gap-3 border-t border-border">
+                <span className="text-sm text-muted-foreground">
                   Not listed or obscure title?
                 </span>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   onClick={handleStartManual}
                 >
-                  <HugeiconsIcon icon={Add01Icon} size={13} />
+                  <HugeiconsIcon icon={Add01Icon} size={15} />
                   Create manual entry
                 </Button>
               </div>
             </div>
           ) : selected.mode === "manual" ? (
-            <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="space-y-4 rounded-[var(--radius)] border border-border bg-background p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-muted-foreground">
                   Manual {MEDIA_KIND_SINGULAR[selected.kind]}
                 </span>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="ghost"
                   onClick={() => setSelected(null)}
                 >
                   Change
                 </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="sm:col-span-2">
-                  <label className="text-xs text-muted-foreground">Title</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="block text-sm text-muted-foreground">
+                    Title
+                  </label>
                   <Input
                     autoFocus
                     required
@@ -844,8 +849,10 @@ export function QuickLogModal() {
                     placeholder="Title"
                   />
                 </div>
-                <div>
-                  <label className="text-xs text-muted-foreground">Year</label>
+                <div className="space-y-1.5">
+                  <label className="block text-sm text-muted-foreground">
+                    Year
+                  </label>
                   <Input
                     type="number"
                     min={1400}
@@ -858,12 +865,12 @@ export function QuickLogModal() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {selected.kind === "movie" ||
                 selected.kind === "anime" ||
                 selected.kind === "tv" ? (
-                  <div>
-                    <label className="text-xs text-muted-foreground">
+                  <div className="space-y-1.5">
+                    <label className="block text-sm text-muted-foreground">
                       {selected.kind === "movie"
                         ? "Runtime (minutes, optional)"
                         : "Min / episode (optional)"}
@@ -889,8 +896,8 @@ export function QuickLogModal() {
                   </div>
                 ) : null}
                 {selected.kind === "book" ? (
-                  <div>
-                    <label className="text-xs text-muted-foreground">
+                  <div className="space-y-1.5">
+                    <label className="block text-sm text-muted-foreground">
                       Total pages (optional)
                     </label>
                     <Input
@@ -905,16 +912,17 @@ export function QuickLogModal() {
                   </div>
                 ) : null}
                 <div
-                  className={
+                  className={cn(
+                    "space-y-1.5",
                     selected.kind === "movie" ||
-                    selected.kind === "anime" ||
-                    selected.kind === "tv" ||
-                    selected.kind === "book"
+                      selected.kind === "anime" ||
+                      selected.kind === "tv" ||
+                      selected.kind === "book"
                       ? ""
-                      : "sm:col-span-2"
-                  }
+                      : "sm:col-span-2",
+                  )}
                 >
-                  <label className="text-xs text-muted-foreground">
+                  <label className="block text-sm text-muted-foreground">
                     Poster URL (optional)
                   </label>
                   <Input
@@ -929,7 +937,7 @@ export function QuickLogModal() {
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-2.5">
+            <div className="flex items-center gap-3.5 rounded-[var(--radius)] border border-border bg-background p-3">
               <MediaPoster
                 src={
                   selected.mode === "existing"
@@ -949,12 +957,12 @@ export function QuickLogModal() {
                 size="sm"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
+                <p className="truncate text-base font-medium text-foreground">
                   {selected.mode === "existing"
                     ? selected.title
                     : selected.candidate.title}
                 </p>
-                <p className="truncate text-xs text-muted-foreground tabular-nums">
+                <p className="truncate text-sm text-muted-foreground tabular-nums">
                   {MEDIA_KIND_SINGULAR[
                     selected.mode === "existing"
                       ? selected.kind
@@ -979,8 +987,8 @@ export function QuickLogModal() {
               </div>
               {!isEditing && !options.presetItem ? (
                 <Button
-                  size="xs"
-                  variant="ghost"
+                  size="sm"
+                  variant="outline"
                   onClick={() => setSelected(null)}
                 >
                   Change
@@ -991,40 +999,27 @@ export function QuickLogModal() {
 
           {/* Step 3: Category-tailored inputs */}
           {selected ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {kind === "movie" ? (
                 <div className="space-y-3">
-                  <div className="inline-flex rounded-lg border bg-muted/50 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setMovieMode("full")}
-                      className={cn(
-                        "rounded-md px-3 py-1 text-xs font-medium cursor-pointer",
-                        movieMode === "full"
-                          ? "bg-card text-foreground shadow-2xs"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      Finished (100%)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMovieMode("partial")}
-                      className={cn(
-                        "rounded-md px-3 py-1 text-xs font-medium cursor-pointer",
-                        movieMode === "partial"
-                          ? "bg-card text-foreground shadow-2xs"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      Partial watch
-                    </button>
-                  </div>
+                  <Tabs
+                    value={movieMode}
+                    onValueChange={(next) => {
+                      if (next === "full" || next === "partial") {
+                        setMovieMode(next);
+                      }
+                    }}
+                  >
+                    <TabsList>
+                      <TabsTrigger value="full">Finished (100%)</TabsTrigger>
+                      <TabsTrigger value="partial">Partial watch</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
 
                   {movieMode === "partial" ? (
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-xs text-muted-foreground">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
                           Hours
                         </label>
                         <Input
@@ -1036,8 +1031,8 @@ export function QuickLogModal() {
                           placeholder="1"
                         />
                       </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground">
+                      <div className="space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
                           Minutes
                         </label>
                         <Input
@@ -1049,8 +1044,8 @@ export function QuickLogModal() {
                           placeholder="15"
                         />
                       </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground">
+                      <div className="space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
                           % (optional)
                         </label>
                         <Input
@@ -1068,7 +1063,7 @@ export function QuickLogModal() {
                         />
                       </div>
                       {moviePreviewPercent != null ? (
-                        <p className="col-span-3 text-xs text-muted-foreground tabular-nums">
+                        <p className="col-span-3 text-sm text-muted-foreground tabular-nums">
                           Auto-calculated progress:{" "}
                           <span className="font-medium text-foreground">
                             {moviePreviewPercent}%
@@ -1083,9 +1078,9 @@ export function QuickLogModal() {
 
               {kind === "tv" ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Season
                       </label>
                       <Input
@@ -1095,8 +1090,8 @@ export function QuickLogModal() {
                         onChange={(e) => setSeason(e.target.value)}
                       />
                     </div>
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Ep from
                       </label>
                       <Input
@@ -1114,8 +1109,8 @@ export function QuickLogModal() {
                         }}
                       />
                     </div>
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Ep to
                       </label>
                       <Input
@@ -1128,21 +1123,20 @@ export function QuickLogModal() {
                   </div>
 
                   {baselinePrompt ? (
-                    <div className="rounded-lg border bg-muted/30 px-3 py-2.5 space-y-2">
-                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
+                    <div className="rounded-[var(--radius)] border border-border bg-background px-3.5 py-3 space-y-2.5">
+                      <label className="flex items-start gap-3 cursor-pointer select-none">
+                        <Checkbox
                           checked={baselineBeforeStart}
-                          onChange={(e) =>
-                            setBaselineBeforeStart(e.target.checked)
+                          onCheckedChange={(checked) =>
+                            setBaselineBeforeStart(Boolean(checked))
                           }
-                          className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                          className="mt-0.5"
                         />
                         <span className="space-y-0.5">
-                          <span className="block text-xs font-medium text-foreground">
+                          <span className="block text-sm font-medium text-foreground">
                             {baselinePrompt.label}
                           </span>
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-sm text-muted-foreground">
                             Saved as your lifetime baseline — won&apos;t add fake
                             entries to today&apos;s diary or activity chart.
                           </span>
@@ -1150,8 +1144,8 @@ export function QuickLogModal() {
                       </label>
                       {baselineBeforeStart &&
                       baselinePrompt.needsManualCount ? (
-                        <div className="pl-6">
-                          <label className="text-[11px] text-muted-foreground">
+                        <div className="pl-7 space-y-1.5">
+                          <label className="block text-sm text-muted-foreground">
                             Prior episodes count (optional)
                           </label>
                           <Input
@@ -1162,7 +1156,6 @@ export function QuickLogModal() {
                               setManualBaselineEpisodes(e.target.value)
                             }
                             placeholder="e.g. 12"
-                            className="h-8 text-xs mt-0.5"
                           />
                         </div>
                       ) : null}
@@ -1173,9 +1166,9 @@ export function QuickLogModal() {
 
               {kind === "anime" ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Ep from
                       </label>
                       <Input
@@ -1193,8 +1186,8 @@ export function QuickLogModal() {
                         }}
                       />
                     </div>
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Ep to
                       </label>
                       <Input
@@ -1207,21 +1200,20 @@ export function QuickLogModal() {
                   </div>
 
                   {baselinePrompt ? (
-                    <div className="rounded-lg border bg-muted/30 px-3 py-2.5">
-                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
+                    <div className="rounded-[var(--radius)] border border-border bg-background px-3.5 py-3">
+                      <label className="flex items-start gap-3 cursor-pointer select-none">
+                        <Checkbox
                           checked={baselineBeforeStart}
-                          onChange={(e) =>
-                            setBaselineBeforeStart(e.target.checked)
+                          onCheckedChange={(checked) =>
+                            setBaselineBeforeStart(Boolean(checked))
                           }
-                          className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                          className="mt-0.5"
                         />
                         <span className="space-y-0.5">
-                          <span className="block text-xs font-medium text-foreground">
+                          <span className="block text-sm font-medium text-foreground">
                             {baselinePrompt.label}
                           </span>
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-sm text-muted-foreground">
                             Saved as your lifetime baseline — won&apos;t add fake
                             entries to today&apos;s diary or activity chart.
                           </span>
@@ -1233,12 +1225,12 @@ export function QuickLogModal() {
               ) : null}
 
               {kind === "game" ? (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap gap-1.5">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-2">
                     {GAME_QUICK_CHIPS.map((chip) => (
                       <Button
                         key={chip.label}
-                        size="xs"
+                        size="sm"
                         variant="outline"
                         onClick={() => {
                           setGameHours(String(Math.floor(chip.minutes / 60)));
@@ -1249,9 +1241,9 @@ export function QuickLogModal() {
                       </Button>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Hours
                       </label>
                       <Input
@@ -1262,8 +1254,8 @@ export function QuickLogModal() {
                         onChange={(e) => setGameHours(e.target.value)}
                       />
                     </div>
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Minutes
                       </label>
                       <Input
@@ -1280,35 +1272,30 @@ export function QuickLogModal() {
 
               {kind === "book" ? (
                 <div className="space-y-3">
-                  <div className="inline-flex rounded-lg border bg-muted/50 p-0.5">
-                    {(
-                      [
-                        ["range", "Page range"],
-                        ["pages", "Pages read"],
-                        ["percent", "%"],
-                      ] as const
-                    ).map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setBookMode(mode)}
-                        className={cn(
-                          "rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer",
-                          bookMode === mode
-                            ? "bg-card text-foreground shadow-2xs"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <Tabs
+                    value={bookMode}
+                    onValueChange={(next) => {
+                      if (
+                        next === "range" ||
+                        next === "pages" ||
+                        next === "percent"
+                      ) {
+                        setBookMode(next);
+                      }
+                    }}
+                  >
+                    <TabsList>
+                      <TabsTrigger value="range">Page range</TabsTrigger>
+                      <TabsTrigger value="pages">Pages read</TabsTrigger>
+                      <TabsTrigger value="percent">%</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
 
                   {bookMode === "range" ? (
-                    <div className="space-y-1.5">
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-xs text-muted-foreground">
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="block text-sm text-muted-foreground">
                             From page
                           </label>
                           <Input
@@ -1318,8 +1305,8 @@ export function QuickLogModal() {
                             onChange={(e) => setPageStart(e.target.value)}
                           />
                         </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">
+                        <div className="space-y-1.5">
+                          <label className="block text-sm text-muted-foreground">
                             To page
                           </label>
                           <Input
@@ -1336,7 +1323,7 @@ export function QuickLogModal() {
                         </div>
                       </div>
                       {bookRangePreview ? (
-                        <p className="text-xs text-muted-foreground tabular-nums">
+                        <p className="text-sm text-muted-foreground tabular-nums">
                           {bookRangePreview.read} pages
                           {bookRangePreview.pct != null
                             ? ` · ${bookRangePreview.pct}% of ${pageCount}p`
@@ -1345,8 +1332,8 @@ export function QuickLogModal() {
                       ) : null}
                     </div>
                   ) : bookMode === "pages" ? (
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Pages read
                       </label>
                       <Input
@@ -1358,8 +1345,8 @@ export function QuickLogModal() {
                       />
                     </div>
                   ) : (
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Progress %
                       </label>
                       <Input
@@ -1377,9 +1364,11 @@ export function QuickLogModal() {
               ) : null}
 
               {/* Step 4: Date */}
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex-1 min-w-36">
-                  <label className="text-xs text-muted-foreground">Date</label>
+              <div className="flex flex-wrap items-end gap-2.5">
+                <div className="flex-1 min-w-40 space-y-1.5">
+                  <label className="block text-sm text-muted-foreground">
+                    Date
+                  </label>
                   <Input
                     type="date"
                     value={loggedDate}
@@ -1388,10 +1377,9 @@ export function QuickLogModal() {
                   />
                 </div>
                 <Button
-                  size="sm"
                   variant={
                     loggedDate === getLocalDateString(0)
-                      ? "secondary"
+                      ? "default"
                       : "outline"
                   }
                   onClick={() => setLoggedDate(getLocalDateString(0))}
@@ -1399,10 +1387,9 @@ export function QuickLogModal() {
                   Today
                 </Button>
                 <Button
-                  size="sm"
                   variant={
                     loggedDate === getLocalDateString(-1)
-                      ? "secondary"
+                      ? "default"
                       : "outline"
                   }
                   onClick={() => setLoggedDate(getLocalDateString(-1))}
@@ -1412,11 +1399,11 @@ export function QuickLogModal() {
               </div>
 
               {/* Step 5: Optional collapsible context */}
-              <div className="border-t pt-3">
+              <div className="border-t border-border pt-4">
                 <button
                   type="button"
                   onClick={() => setShowExtras((v) => !v)}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showExtras
                     ? "− Hide rating, tags & note"
@@ -1424,10 +1411,10 @@ export function QuickLogModal() {
                 </button>
 
                 {showExtras ? (
-                  <div className="mt-3 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-xs text-muted-foreground">
+                  <div className="mt-4 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
                           Rating (0.5–10)
                         </label>
                         <Input
@@ -1440,11 +1427,11 @@ export function QuickLogModal() {
                           placeholder="8.5"
                         />
                       </div>
-                      <div className="sm:col-span-2">
-                        <label className="text-xs text-muted-foreground">
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
                           Tags
                         </label>
-                        <div className="flex gap-1.5">
+                        <div className="flex gap-2">
                           <Input
                             value={tagInput}
                             onChange={(e) => setTagInput(e.target.value)}
@@ -1457,7 +1444,6 @@ export function QuickLogModal() {
                             placeholder="rewatch, co-op…"
                           />
                           <Button
-                            size="sm"
                             variant="outline"
                             onClick={() => addTag(tagInput)}
                           >
@@ -1468,19 +1454,19 @@ export function QuickLogModal() {
                     </div>
 
                     {tags.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {tags.map((tag) => (
-                          <Badge key={tag} variant="secondary" className="pr-1">
+                          <Badge key={tag} variant="secondary" className="pr-1.5">
                             #{tag}
                             <button
                               type="button"
                               onClick={() =>
                                 setTags(tags.filter((t) => t !== tag))
                               }
-                              className="ml-0.5 rounded hover:bg-background p-0.5 cursor-pointer"
+                              className="ml-0.5 rounded hover:bg-card p-0.5 cursor-pointer"
                               aria-label={`Remove tag ${tag}`}
                             >
-                              <HugeiconsIcon icon={Cancel01Icon} size={11} />
+                              <HugeiconsIcon icon={Cancel01Icon} size={13} />
                             </button>
                           </Badge>
                         ))}
@@ -1488,13 +1474,13 @@ export function QuickLogModal() {
                     ) : null}
 
                     {tagSuggestions.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {tagSuggestions.slice(0, 8).map((tag) => (
                           <button
                             key={tag}
                             type="button"
                             onClick={() => addTag(tag)}
-                            className="rounded-md border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:border-foreground/40 cursor-pointer"
+                            className="rounded-md border border-dashed border-border px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground hover:border-foreground/40 cursor-pointer"
                           >
                             + {tag}
                           </button>
@@ -1502,8 +1488,8 @@ export function QuickLogModal() {
                       </div>
                     ) : null}
 
-                    <div>
-                      <label className="text-xs text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
                         Diary note
                       </label>
                       <Textarea
@@ -1520,17 +1506,18 @@ export function QuickLogModal() {
           ) : null}
 
           {formError ? (
-            <p className="text-xs text-destructive" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {formError}
             </p>
           ) : null}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t">
-            <Button variant="ghost" onClick={closeQuickLog}>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeQuickLog}>
               Cancel
             </Button>
             <Button
               type="submit"
+              variant="default"
               disabled={!selected || saveMutation.isPending}
             >
               {saveMutation.isPending
@@ -1539,7 +1526,7 @@ export function QuickLogModal() {
                   ? "Save changes"
                   : "Save entry"}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

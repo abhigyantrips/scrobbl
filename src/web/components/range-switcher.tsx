@@ -1,6 +1,6 @@
 import { TIME_RANGES, type TimeRange } from "../../shared/types";
 import { TIME_RANGE_LABELS } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
 export function RangeSwitcher({
   value,
@@ -10,31 +10,19 @@ export function RangeSwitcher({
   onChange: (next: TimeRange) => void;
 }) {
   return (
-    <div
-      className="inline-flex items-center rounded-lg border bg-muted/50 p-0.5"
-      role="tablist"
-      aria-label="Time range"
+    <Tabs
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next as TimeRange);
+      }}
     >
-      {TIME_RANGES.map((range) => {
-        const active = value === range;
-        return (
-          <button
-            key={range}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(range)}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition-colors cursor-pointer",
-              active
-                ? "bg-card text-foreground shadow-2xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
+      <TabsList aria-label="Time range">
+        {TIME_RANGES.map((range) => (
+          <TabsTrigger key={range} value={range} className="tabular-nums">
             {TIME_RANGE_LABELS[range]}
-          </button>
-        );
-      })}
-    </div>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }

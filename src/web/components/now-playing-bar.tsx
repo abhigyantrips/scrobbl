@@ -20,11 +20,11 @@ export function NowPlayingStrip({
   if (!music && !game) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3.5">
       {music ? (
         <Link
           to="/music"
-          className="flex items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 shadow-2xs hover:bg-muted/40 transition-colors min-w-0 max-w-md"
+          className="flex items-center gap-3.5 rounded-[var(--panel-radius)] border border-border bg-card px-4 py-3 hover:bg-secondary/40 transition-colors min-w-0 max-w-md hover:no-underline"
         >
           <MediaPoster
             src={music.artUrl}
@@ -34,15 +34,15 @@ export function NowPlayingStrip({
             square
           />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
-              <HugeiconsIcon icon={MusicNote01Icon} size={12} />
+            <div className="flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400">
+              <span className="inline-block h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
+              <HugeiconsIcon icon={MusicNote01Icon} size={14} />
               Now Playing
             </div>
-            <p className="truncate text-sm font-medium leading-tight mt-0.5">
+            <p className="truncate text-sm font-semibold text-foreground leading-snug mt-0.5">
               {music.trackName}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-muted-foreground">
               {music.artistName}
               {music.albumName ? ` · ${music.albumName}` : ""}
             </p>
@@ -51,7 +51,7 @@ export function NowPlayingStrip({
       ) : null}
 
       {game ? (
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 shadow-2xs min-w-0 max-w-sm">
+        <div className="flex items-center gap-3.5 rounded-[var(--panel-radius)] border border-border bg-card px-4 py-3 min-w-0 max-w-sm">
           <MediaPoster
             src={game.posterUrl}
             alt={game.gameName}
@@ -59,21 +59,21 @@ export function NowPlayingStrip({
             size="sm"
           />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <HugeiconsIcon icon={GameController01Icon} size={12} />
+            <div className="flex items-center gap-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <HugeiconsIcon icon={GameController01Icon} size={14} />
               Playing on Steam
             </div>
             {game.itemId ? (
               <Link
                 to="/item/$id"
                 params={{ id: game.itemId }}
-                className="block truncate text-sm font-medium leading-tight mt-0.5 hover:underline"
+                className="block truncate text-sm font-semibold text-foreground leading-snug mt-0.5 hover:underline"
               >
                 {game.gameName}
               </Link>
             ) : (
-              <p className="truncate text-sm font-medium leading-tight mt-0.5">
+              <p className="truncate text-sm font-semibold text-foreground leading-snug mt-0.5">
                 {game.gameName}
               </p>
             )}
@@ -96,9 +96,9 @@ export function HeaderNowPlayingPill({
       <Link
         to="/music"
         title={`Now Playing: ${music.trackName} — ${music.artistName}`}
-        className="hidden lg:flex items-center gap-1.5 max-w-52 rounded-full border bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className="hidden lg:inline-flex h-[var(--control-height)] items-center gap-2 max-w-56 rounded-[var(--radius)] bg-secondary px-3 text-sm text-muted-foreground hover:bg-[var(--control-hover)] hover:text-foreground transition-colors hover:no-underline"
       >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500 animate-pulse" />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-500 animate-pulse" />
         <span className="truncate font-medium text-foreground">
           {music.trackName}
         </span>
@@ -110,10 +110,12 @@ export function HeaderNowPlayingPill({
     return (
       <div
         title={`Playing: ${game.gameName}`}
-        className="hidden lg:flex items-center gap-1.5 max-w-48 rounded-full border bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground"
+        className="hidden lg:inline-flex h-[var(--control-height)] items-center gap-2 max-w-52 rounded-[var(--radius)] bg-secondary px-3 text-sm text-muted-foreground"
       >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
-        <span className="truncate">Playing {game.gameName}</span>
+        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+        <span className="truncate font-medium text-foreground">
+          {game.gameName}
+        </span>
       </div>
     );
   }

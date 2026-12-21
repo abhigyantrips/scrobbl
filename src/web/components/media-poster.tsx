@@ -61,14 +61,14 @@ export function MediaPoster({
 
   const dims = square
     ? {
-        xs: "h-8 w-8",
-        sm: "h-10 w-10",
+        xs: "h-9 w-9",
+        sm: "h-11 w-11",
         md: "h-14 w-14",
         lg: "h-24 w-24",
       }[size]
     : {
-        xs: "h-10 w-7",
-        sm: "h-13 w-9",
+        xs: "h-11 w-8",
+        sm: "h-14 w-10",
         md: "h-20 w-14",
         lg: "h-44 w-30",
       }[size];
@@ -77,13 +77,13 @@ export function MediaPoster({
     return (
       <div
         className={cn(
-          "shrink-0 rounded-md border bg-muted/70 flex items-center justify-center text-muted-foreground",
+          "shrink-0 rounded-lg border border-border bg-secondary flex items-center justify-center text-muted-foreground",
           dims,
           className,
         )}
         aria-label={alt}
       >
-        <KindIcon kind={kind} size={size === "lg" ? 28 : 15} />
+        <KindIcon kind={kind} size={size === "lg" ? 28 : 16} />
       </div>
     );
   }
@@ -95,7 +95,7 @@ export function MediaPoster({
       loading="lazy"
       onError={() => setFailed(true)}
       className={cn(
-        "shrink-0 rounded-md border object-cover bg-muted",
+        "shrink-0 rounded-lg border border-border object-cover bg-secondary",
         dims,
         className,
       )}

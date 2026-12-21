@@ -26,13 +26,20 @@ import {
 } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
-import { cn } from "@/lib/utils";
+import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type CoverMode = "default" | "url" | "upload" | "hide";
 
@@ -55,11 +62,11 @@ function FieldLabel({
   onReset?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 mb-1">
-      <div className="flex items-center gap-1.5">
-        <span className="text-xs text-muted-foreground">{label}</span>
+    <div className="flex items-center justify-between gap-2 mb-1.5">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted-foreground">{label}</span>
         {isCustom ? (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+          <span className="rounded-md bg-secondary px-2 py-0.5 text-sm font-medium text-secondary-foreground leading-none">
             Custom
           </span>
         ) : null}
@@ -68,7 +75,7 @@ function FieldLabel({
         <button
           type="button"
           onClick={onReset}
-          className="text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+          className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
         >
           Reset
         </button>
@@ -83,7 +90,6 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editItemOpen, setEditItemOpen] = useState(false);
 
-  // Item metadata override form state
   const [editTitle, setEditTitle] = useState("");
   const [editSubtitle, setEditSubtitle] = useState("");
   const [editYear, setEditYear] = useState("");
@@ -333,27 +339,23 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   };
 
   if (isLoading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 text-sm text-muted-foreground">
-        Loading title…
-      </div>
-    );
+    return <div className="page-shell loading-state">Loading title…</div>;
   }
 
   if (error || !data) {
     return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 space-y-3">
+      <main className="page-shell space-y-4">
         <Link
           to="/diary"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
-          Back to diary
+          <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+          Back to Diary
         </Link>
-        <p className="text-sm text-destructive">
+        <div className="error-banner" role="alert">
           {error instanceof Error ? error.message : "Item not found"}
-        </p>
-      </div>
+        </div>
+      </main>
     );
   }
 
@@ -404,18 +406,18 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   })();
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <main className="page-shell space-y-6">
       <Link
         to="/diary"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
       >
-        <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+        <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
         Back to Diary
       </Link>
 
       {/* Hero Header */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row gap-5">
+      <Card className="[--card-spacing:24px]">
+        <div className="flex flex-col sm:flex-row gap-6">
           <MediaPoster
             src={item.posterUrl}
             alt={item.title}
@@ -423,19 +425,19 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
             size="lg"
           />
 
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="space-y-1">
+          <div className="min-w-0 flex-1 space-y-4">
+            <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className={MEDIA_KIND_COLORS[item.kind].badge}>
                   {MEDIA_KIND_SINGULAR[item.kind]}
                 </Badge>
                 {item.year ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-sm text-muted-foreground tabular-nums">
                     {item.year}
                   </span>
                 ) : null}
                 {item.runtimeMinutes ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-sm text-muted-foreground tabular-nums">
                     ·{" "}
                     {item.kind === "anime" || item.kind === "tv"
                       ? `${item.runtimeMinutes}m / ep`
@@ -443,28 +445,28 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   </span>
                 ) : null}
                 {item.pageCount ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-sm text-muted-foreground tabular-nums">
                     · {item.pageCount} pages
                   </span>
                 ) : null}
               </div>
 
-              <h1 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight">
-                {item.title}
-              </h1>
+              <h1>{item.title}</h1>
               {item.subtitle ? (
                 <p className="text-sm text-muted-foreground">{item.subtitle}</p>
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
-              <span className="font-medium tabular-nums">{headlineMetric}</span>
+            <div className="flex flex-wrap items-center gap-2.5 text-sm">
+              <span className="font-medium text-foreground tabular-nums">
+                {headlineMetric}
+              </span>
               {totals.averageRating != null ? (
                 <Badge
                   variant="outline"
                   className="text-amber-600 dark:text-amber-400"
                 >
-                  <HugeiconsIcon icon={StarIcon} size={11} />
+                  <HugeiconsIcon icon={StarIcon} size={13} />
                   {totals.averageRating} avg
                 </Badge>
               ) : null}
@@ -508,16 +510,16 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               </div>
             ) : null}
 
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="flex flex-wrap gap-2.5 pt-1">
               <Button
-                size="sm"
+                variant="default"
                 onClick={() => openQuickLog({ presetItem: item })}
               >
-                <HugeiconsIcon icon={Add01Icon} size={15} />
+                <HugeiconsIcon icon={Add01Icon} size={16} />
                 Log another
               </Button>
-              <Button size="sm" variant="outline" onClick={openMetadataModal}>
-                <HugeiconsIcon icon={Edit02Icon} size={14} />
+              <Button variant="outline" onClick={openMetadataModal}>
+                <HugeiconsIcon icon={Edit02Icon} size={15} />
                 Edit metadata
               </Button>
             </div>
@@ -528,26 +530,27 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
       {/* Session / Log History */}
       <Card>
         <CardHeader>
-          <CardTitle>History ({logs.length})</CardTitle>
+          <div>
+            <CardTitle>History ({logs.length})</CardTitle>
+            <CardDescription>All logged sessions for this title</CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
           {logs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No entries logged yet for this title.
-            </p>
+            <Empty text="No entries logged yet for this title." />
           ) : (
-            <ul className="divide-y">
+            <ul className="divide-y divide-border">
               {logs.map((log) => {
                 const sourceLabel = formatSourceLabel(log.source);
                 const isConfirming = confirmDeleteId === log.id;
                 return (
                   <li
                     key={log.id}
-                    className="group py-3 first:pt-0 last:pb-0 space-y-1.5"
+                    className="group py-4 first:pt-0 last:pb-0 space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                        <span className="text-sm font-medium text-muted-foreground tabular-nums">
                           {formatDiaryDayHeading(log.loggedDate)}
                         </span>
                         <Badge className={MEDIA_KIND_COLORS[log.kind].badge}>
@@ -558,7 +561,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                             variant="outline"
                             className="text-amber-600 dark:text-amber-400"
                           >
-                            <HugeiconsIcon icon={StarIcon} size={11} />
+                            <HugeiconsIcon icon={StarIcon} size={13} />
                             {log.rating}
                           </Badge>
                         ) : null}
@@ -567,16 +570,17 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                         ) : null}
                       </div>
 
-                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         <Button
-                          size="xs"
+                          size="icon-sm"
                           variant="ghost"
                           onClick={() =>
                             openQuickLog({ editLog: { ...log, item } })
                           }
                           title="Edit entry"
+                          aria-label="Edit entry"
                         >
-                          <HugeiconsIcon icon={Edit02Icon} size={13} />
+                          <HugeiconsIcon icon={Edit02Icon} size={15} />
                         </Button>
                         {isConfirming ? (
                           <>
@@ -598,12 +602,13 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                           </>
                         ) : (
                           <Button
-                            size="xs"
+                            size="icon-sm"
                             variant="ghost"
                             onClick={() => setConfirmDeleteId(log.id)}
                             title="Delete entry"
+                            aria-label="Delete entry"
                           >
-                            <HugeiconsIcon icon={Delete02Icon} size={13} />
+                            <HugeiconsIcon icon={Delete02Icon} size={15} />
                           </Button>
                         )}
                       </div>
@@ -614,7 +619,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                         {log.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                            className="rounded-md bg-secondary px-2 py-0.5 text-sm text-secondary-foreground"
                           >
                             #{tag}
                           </span>
@@ -623,7 +628,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                     ) : null}
 
                     {log.note ? (
-                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                      <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
                         {log.note}
                       </p>
                     ) : null}
@@ -641,9 +646,9 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
           title="Edit Title Metadata"
           description="Overrides are preserved across upstream syncs and apply everywhere on scrobbl."
         >
-          <form onSubmit={handleSaveMetadata} className="space-y-4">
+          <form onSubmit={handleSaveMetadata} className="space-y-5">
             {/* Cover Override Section */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <FieldLabel
                 label="Cover"
                 isCustom={isCoverCustom}
@@ -654,51 +659,45 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   setEditPosterUrl(upstream.posterUrl ?? "");
                 }}
               />
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-4">
                 <MediaPoster
                   src={previewPosterSrc}
                   alt={editTitle.trim() || item.title}
                   kind={item.kind}
                   size="md"
                 />
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div className="flex flex-wrap gap-1">
-                    {(
-                      [
-                        ["default", "Default"],
-                        ["url", "URL"],
-                        ["upload", "Upload"],
-                        ["hide", "Hide"],
-                      ] as const
-                    ).map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setEditError(null);
-                          setCoverMode(mode);
-                          if (mode === "url" && !editPosterUrl) {
-                            setEditPosterUrl(
-                              item.overrides?.posterUrl ??
-                                upstream.posterUrl ??
-                                "",
-                            );
-                          }
-                        }}
-                        className={cn(
-                          "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
-                          coverMode === mode
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "bg-card text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="min-w-0 flex-1 space-y-3">
+                  <Tabs
+                    value={coverMode}
+                    onValueChange={(mode) => {
+                      if (
+                        mode === "default" ||
+                        mode === "url" ||
+                        mode === "upload" ||
+                        mode === "hide"
+                      ) {
+                        setEditError(null);
+                        setCoverMode(mode);
+                        if (mode === "url" && !editPosterUrl) {
+                          setEditPosterUrl(
+                            item.overrides?.posterUrl ??
+                              upstream.posterUrl ??
+                              "",
+                          );
+                        }
+                      }
+                    }}
+                  >
+                    <TabsList>
+                      <TabsTrigger value="default">Default</TabsTrigger>
+                      <TabsTrigger value="url">URL</TabsTrigger>
+                      <TabsTrigger value="upload">Upload</TabsTrigger>
+                      <TabsTrigger value="hide">Hide</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
 
                   {coverMode === "default" ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {upstream.posterUrl
                         ? "Using the upstream provider cover."
                         : "Upstream has no cover for this item."}
@@ -715,7 +714,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   ) : null}
 
                   {coverMode === "upload" ? (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -723,10 +722,10 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                         onChange={handlePosterFileChange}
                         className="hidden"
                       />
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <Button
                           type="button"
-                          size="xs"
+                          size="sm"
                           variant="outline"
                           onClick={() => fileInputRef.current?.click()}
                         >
@@ -734,7 +733,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                             ? "Replace image"
                             : "Choose image"}
                         </Button>
-                        <span className="text-xs text-muted-foreground truncate max-w-48">
+                        <span className="text-sm text-muted-foreground truncate max-w-52">
                           {pendingPosterFile
                             ? pendingPosterFile.name
                             : item.localPoster
@@ -746,7 +745,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   ) : null}
 
                   {coverMode === "hide" ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       Cover will be hidden across diary, dashboard, feeds, and
                       Now Playing.
                     </p>
@@ -768,7 +767,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <FieldLabel
                   label="Subtitle / Author"
@@ -800,7 +799,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <FieldLabel
                   label={
@@ -866,19 +865,19 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
             </div>
 
             {editError ? (
-              <p className="text-xs text-destructive">{editError}</p>
+              <p className="text-sm text-destructive" role="alert">
+                {editError}
+              </p>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t">
+            <DialogFooter className="sm:justify-between">
               <div>
                 {hasAnyOverrides ? (
                   <Button
                     type="button"
-                    size="sm"
-                    variant="ghost"
+                    variant="destructive"
                     disabled={isSavingOverrides}
                     onClick={() => resetAllMutation.mutate()}
-                    className="text-muted-foreground hover:text-destructive"
                   >
                     Reset all
                   </Button>
@@ -887,16 +886,20 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   onClick={() => setEditItemOpen(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isSavingOverrides}>
+                <Button
+                  type="submit"
+                  variant="default"
+                  disabled={isSavingOverrides}
+                >
                   {saveOverridesMutation.isPending ? "Saving…" : "Save"}
                 </Button>
               </div>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

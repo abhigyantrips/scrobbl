@@ -45,13 +45,13 @@ export function NavHeader() {
   });
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] min-h-18 max-w-6xl items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6 md:h-18 md:py-0">
+    <header className="topbar sticky top-0 z-40">
+      <div className="mx-auto flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] min-h-[70px] max-w-[1200px] items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6 lg:px-8 md:py-0">
         <div className="flex items-center justify-start min-w-0">
           <Link
             to="/"
             aria-label="Scrobbl."
-            className="inline-flex items-center text-foreground shrink-0"
+            className="inline-flex items-center text-foreground shrink-0 hover:no-underline"
           >
             <ScrobblLogo className="h-9 w-auto" />
           </Link>
@@ -67,11 +67,12 @@ export function NavHeader() {
               <Link
                 key={item.to}
                 to={item.to}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap",
+                  "rounded-[var(--radius)] px-3.5 py-2 text-sm transition-colors whitespace-nowrap hover:no-underline",
                   active
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+                    ? "bg-secondary text-foreground font-semibold"
+                    : "font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/65",
                 )}
               >
                 {item.label}
@@ -80,47 +81,50 @@ export function NavHeader() {
           })}
         </nav>
 
-        <div className="flex items-center justify-end gap-1.5 min-w-0">
+        <div className="flex items-center justify-end gap-2 min-w-0">
           <HeaderNowPlayingPill
             music={nowPlaying?.music ?? null}
             game={nowPlaying?.game ?? null}
           />
 
           <Button
-            size="sm"
+            variant="default"
+            className="control-sized px-4"
             onClick={() => openQuickLog()}
             title="Log media (Shortcut: n or Cmd+K)"
           >
-            <HugeiconsIcon icon={Add01Icon} size={15} />
+            <HugeiconsIcon icon={Add01Icon} size={16} />
             <span>Log</span>
           </Button>
 
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon"
+            className="theme-toggle"
             onClick={toggleTheme}
             aria-label={
-              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
             }
             title={
-              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
             }
           >
             <HugeiconsIcon
               icon={theme === "dark" ? Sun03Icon : Moon02Icon}
-              size={16}
+              size={18}
             />
           </Button>
 
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon"
+            className="control-sized sign-out-button"
             onClick={() => logout.mutate()}
             disabled={logout.isPending}
             aria-label="Sign out"
             title="Sign out"
           >
-            <HugeiconsIcon icon={Logout01Icon} size={16} />
+            <HugeiconsIcon icon={Logout01Icon} size={17} />
           </Button>
         </div>
       </div>
