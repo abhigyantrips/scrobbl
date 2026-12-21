@@ -1,3 +1,4 @@
+import type { OverrideResetField } from "../../shared/validation";
 import type {
   ApiTokenSummary,
   AuthStatusResponse,
@@ -206,12 +207,42 @@ export function updateMediaItem(
     runtimeMinutes: number | null;
     pageCount: number | null;
     episodeCount: number | null;
+    resetFields: OverrideResetField[];
+    resetAll: boolean;
   }>,
 ): Promise<MediaItem> {
   return apiFetch(`/api/items/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+export async function uploadMediaItemPoster(
+  id: string,
+  file: File,
+): Promise<MediaItem> {
+  const response = await fetch(
+    `/api/items/${encodeURIComponent(id)}/poster`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: file,
+    },
+  );
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      message?: string;
+    };
+    throw new ApiError(
+      response.status,
+      body.error || body.message || `Upload failed (${response.status})`,
+    );
+  }
+  return (await response.json()) as MediaItem;
 }
 
 export function fetchSettings(): Promise<{

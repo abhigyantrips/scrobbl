@@ -10,6 +10,11 @@ import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
 import { dateStringToTimestampMs, formatDateInTimezone } from "../dates.js";
 import { HttpError, normalizeLogMetrics } from "../log-metrics.js";
+import {
+  deleteLocalPosterFile,
+  MAX_LOCAL_POSTER_BYTES,
+  saveLocalPoster,
+} from "../posters.js";
 import type { MetadataProviders } from "../providers/index.js";
 
 export type LogRoutesOptions = {
@@ -17,6 +22,7 @@ export type LogRoutesOptions = {
   guards: AuthGuards;
   providers: MetadataProviders;
   defaultTimezone: string;
+  postersDir: string;
 };
 
 function resolveLogTimestamps(
@@ -53,7 +59,7 @@ export function registerLogRoutes(
   app: FastifyInstance,
   options: LogRoutesOptions,
 ): void {
-  const { db, guards, providers, defaultTimezone } = options;
+  const { db, guards, providers, defaultTimezone, postersDir } = options;
 
   app.get(
     "/api/search",
@@ -156,7 +162,7 @@ export function registerLogRoutes(
     { preHandler: guards.requireAdmin },
     async (request, reply) => {
       const body = updateItemSchema.parse(request.body);
-      const updated = db.updateMediaItem(request.params.id, {
+      const updated = db.applyMediaItemOverrides(request.params.id, {
         ...body,
         subtitle:
           body.subtitle !== undefined
@@ -166,7 +172,52 @@ export function registerLogRoutes(
       if (!updated) {
         return reply.code(404).send({ error: "Item not found" });
       }
-      return updated;
+      if (updated.removedLocalPoster) {
+        await deleteLocalPosterFile(postersDir, updated.removedLocalPoster);
+      }
+      return updated.item;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/api/items/:id/poster",
+    {
+      preHandler: guards.requireAdmin,
+      bodyLimit: MAX_LOCAL_POSTER_BYTES,
+    },
+    async (request, reply) => {
+      const existing = db.getMediaItemById(request.params.id);
+      if (!existing) {
+        return reply.code(404).send({ error: "Item not found" });
+      }
+
+      if (!Buffer.isBuffer(request.body)) {
+        throw new HttpError(
+          415,
+          "Upload a PNG, JPEG, WebP, GIF, or AVIF image",
+        );
+      }
+
+      let saved: { filename: string; contentType: string };
+      try {
+        saved = await saveLocalPoster(postersDir, request.body);
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error ? error.message : "Invalid image upload",
+        );
+      }
+
+      const updated = db.setItemLocalPoster(request.params.id, saved.filename);
+      if (!updated) {
+        await deleteLocalPosterFile(postersDir, saved.filename);
+        return reply.code(404).send({ error: "Item not found" });
+      }
+
+      if (updated.removedLocalPoster) {
+        await deleteLocalPosterFile(postersDir, updated.removedLocalPoster);
+      }
+      return updated.item;
     },
   );
 

@@ -52,6 +52,27 @@ export type ApiTokenSummary = {
   revokedAt: number | null;
 };
 
+export type MediaItemOverrides = {
+  title?: string;
+  subtitle?: string | null;
+  year?: number | null;
+  posterUrl?: string | null;
+  localPoster?: string | null;
+  runtimeMinutes?: number | null;
+  pageCount?: number | null;
+  episodeCount?: number | null;
+};
+
+export type MediaItemUpstream = {
+  title: string;
+  subtitle: string | null;
+  year: number | null;
+  posterUrl: string | null;
+  runtimeMinutes: number | null;
+  pageCount: number | null;
+  episodeCount: number | null;
+};
+
 export type MediaItem = {
   id: string;
   kind: MediaKind;
@@ -66,6 +87,7 @@ export type MediaItem = {
   pageCount: number | null;
   episodeCount: number | null;
   metadata: Record<string, unknown> | null;
+  overrides: MediaItemOverrides | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -186,6 +208,7 @@ export type OverviewKpis = {
   music: { scrobbles: number; estimatedMinutes: number };
 };
 
+/** Daily time spent (in minutes) per media kind. */
 export type DailyActivityPoint = {
   date: string;
   movie: number;
@@ -276,6 +299,7 @@ export type ItemDetailTotals = {
 
 export type ItemDetailResponse = {
   item: MediaItem;
+  upstream: MediaItemUpstream;
   totals: ItemDetailTotals;
   storeLifetime: GameLifetimeReference[];
   logs: ConsumptionLog[];

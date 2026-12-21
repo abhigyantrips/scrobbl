@@ -7,7 +7,7 @@ import {
   SparklesIcon,
   Tv01Icon,
 } from "@hugeicons/core-free-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MediaKind } from "../../shared/types";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +54,10 @@ export function MediaPoster({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const dims = square
     ? {

@@ -5,6 +5,7 @@ import { Moon02Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 import { useState, type FormEvent } from "react";
 import { loginAdmin } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
+import { ScrobblLogo } from "@/components/scrobbl-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -52,9 +53,10 @@ function LoginPage() {
         onSubmit={handleSubmit}
         className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-xs space-y-4"
       >
-        <div className="space-y-1">
-          <h1 className="font-serif text-2xl font-medium tracking-tight">
-            scrobbl
+        <div className="space-y-1.5">
+          <h1 className="text-foreground">
+            <ScrobblLogo className="h-10 w-auto" />
+            <span className="sr-only">Scrobbl.</span>
           </h1>
           <p className="text-sm text-muted-foreground">
             Sign in with your admin password to continue.

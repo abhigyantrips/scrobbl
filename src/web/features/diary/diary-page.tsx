@@ -98,7 +98,7 @@ export function DiaryPage() {
   const totalCount = diaryQuery.data?.pages[0]?.totalCount ?? 0;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-medium tracking-tight">

@@ -32,6 +32,7 @@ export const mediaItems = sqliteTable(
     pageCount: integer("page_count"),
     episodeCount: integer("episode_count"),
     metadataJson: text("metadata_json"),
+    overridesJson: text("overrides_json"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

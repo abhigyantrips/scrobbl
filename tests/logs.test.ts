@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -555,6 +555,44 @@ test("consumption logging: movie partial/full %, TV & anime ranges + next-ep sug
   assert.equal(ov.topGames.length, 1);
   assert.equal(ov.topGames[0].totalMinutes, 285);
 
+  // Daily activity aggregates time spent (in minutes), not entry counts
+  const activityByDate = new Map(
+    ov.dailyActivity.map((point: { date: string; [k: string]: unknown }) => [
+      point.date,
+      point,
+    ]),
+  );
+  assert.deepEqual(activityByDate.get("2026-12-16"), {
+    date: "2026-12-16",
+    movie: 85,
+    tv: 0,
+    anime: 0,
+    game: 195,
+    book: 0,
+    music: 0,
+    total: 280,
+  });
+  assert.deepEqual(activityByDate.get("2026-12-17"), {
+    date: "2026-12-17",
+    movie: 169,
+    tv: 180,
+    anime: 0,
+    game: 0,
+    book: 0,
+    music: 0,
+    total: 349,
+  });
+  assert.deepEqual(activityByDate.get("2026-12-18"), {
+    date: "2026-12-18",
+    movie: 0,
+    tv: 0,
+    anime: 96,
+    game: 90,
+    book: 72,
+    music: 0,
+    total: 258,
+  });
+
   // ETag + 304 revalidation
   const etag = overview.headers["etag"] as string;
   assert.ok(etag && etag.startsWith('W/"'));
@@ -715,4 +753,299 @@ test("now-playing hides expired music and inactive games", async (t) => {
   const body = res.json();
   assert.equal(body.music, null);
   assert.equal(body.game.gameName, "Hades II");
+});
+
+test("overview dailyActivity measures music by listening time rather than scrobble count", async (t) => {
+  const dir = makeTempDir();
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "UTC",
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+
+  // Insert 10 short tracks (2 minutes each = 20 min total) and 1 track with missing duration (3.5 min default)
+  const dayStart = Date.UTC(2026, 11, 18, 12, 0, 0);
+  app.scrobblDb.insertMusicListensBatch(
+    [
+      ...Array.from({ length: 10 }, (_, idx) => ({
+        listenedAt: dayStart + idx * 180_000,
+        listenedDate: "2026-12-18",
+        trackName: `Track ${idx}`,
+        artistName: "Artist",
+        albumName: "Album",
+        durationMs: 120_000,
+        recordingMbid: null,
+        releaseMbid: null,
+        artistMbid: null,
+        source: "listenbrainz" as const,
+      })),
+      {
+        listenedAt: dayStart + 10 * 180_000,
+        listenedDate: "2026-12-18",
+        trackName: "Unknown Length",
+        artistName: "Artist",
+        albumName: null,
+        durationMs: null,
+        recordingMbid: null,
+        releaseMbid: null,
+        artistMbid: null,
+        source: "listenbrainz" as const,
+      },
+    ],
+    120_000,
+    dayStart,
+  );
+
+  // Add a single 2-hour game session on the same day
+  const gameLog = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: { kind: "game", provider: "manual", title: "Hades II" },
+      loggedDate: "2026-12-18",
+      durationMinutes: 120,
+    },
+  });
+  assert.equal(gameLog.statusCode, 201);
+
+  const overview = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: { cookie },
+  });
+  assert.equal(overview.statusCode, 200);
+  const point = overview
+    .json()
+    .dailyActivity.find((d: { date: string }) => d.date === "2026-12-18");
+
+  // 10 * 2m + 3.5m = 23.5m -> 24m music vs 120m game (instead of 11 vs 1)
+  assert.equal(point.music, 24);
+  assert.equal(point.game, 120);
+  assert.equal(point.total, 144);
+});
+
+test("media item overrides: title/hide cover/local poster upload survive upsert, apply to Steam Now Playing & Read API, and clean up on reset", async (t) => {
+  const dir = makeTempDir("scrobbl-overrides-");
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    publicOrigin: "https://scrobbl.example.com",
+    timezone: "UTC",
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const readToken = generateApiToken("read");
+  app.scrobblDb.db
+    .insert(schema.apiTokens)
+    .values({
+      id: randomUUID(),
+      label: "abhi.now",
+      scope: "read",
+      tokenHash: readToken.hash,
+      tokenPrefix: readToken.prefix,
+      createdAt: Date.now(),
+    })
+    .run();
+  const readHeaders = { authorization: `Bearer ${readToken.raw}` };
+
+  // Create a synced-style Steam game with an upstream cover
+  const createdLog = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: {
+        kind: "game",
+        provider: "manual",
+        externalId: "steam:3241660",
+        title: "R.E.P.O.",
+        posterUrl: "https://cdn.example.com/repo-original.jpg",
+      },
+      loggedDate: "2026-12-19",
+      durationMinutes: 75,
+    },
+  });
+  assert.equal(createdLog.statusCode, 201);
+  const itemId = createdLog.json().itemId as string;
+
+  // Override title and hide cover (posterUrl: null)
+  const hideRes = await app.inject({
+    method: "PATCH",
+    url: `/api/items/${itemId}`,
+    headers: { cookie },
+    payload: {
+      title: "REPO",
+      posterUrl: null,
+    },
+  });
+  assert.equal(hideRes.statusCode, 200);
+  assert.equal(hideRes.json().title, "REPO");
+  assert.equal(hideRes.json().posterUrl, null);
+  assert.deepEqual(hideRes.json().overrides, {
+    title: "REPO",
+    posterUrl: null,
+  });
+
+  // Upstream re-upsert must NOT clobber title override or restore hidden cover
+  const afterUpsert = app.scrobblDb.upsertMediaItem({
+    kind: "game",
+    provider: "manual",
+    externalId: "steam:3241660",
+    title: "R.E.P.O.",
+    posterUrl: "https://cdn.example.com/repo-original.jpg",
+  });
+  assert.equal(afterUpsert.title, "REPO");
+  assert.equal(afterUpsert.posterUrl, null);
+
+  // Item detail preserves upstream alongside resolved item
+  const detailRes = await app.inject({
+    url: `/api/v1/items/${itemId}`,
+    headers: { cookie },
+  });
+  assert.equal(detailRes.statusCode, 200);
+  const detail = detailRes.json();
+  assert.equal(detail.item.title, "REPO");
+  assert.equal(detail.item.posterUrl, null);
+  assert.equal(detail.upstream.title, "R.E.P.O.");
+  assert.equal(
+    detail.upstream.posterUrl,
+    "https://cdn.example.com/repo-original.jpg",
+  );
+
+  // Active game Now Playing respects overridden title and hidden cover
+  app.scrobblDb.setGameNowPlaying({
+    platform: "steam",
+    externalGameId: "3241660",
+    itemId,
+    gameName: "R.E.P.O.",
+    posterUrl: "https://cdn.example.com/repo-original.jpg",
+    startedAt: Date.now() - 60_000,
+    updatedAt: Date.now(),
+    active: true,
+  });
+  const npHidden = await app.inject({
+    url: "/api/v1/now-playing",
+    headers: readHeaders,
+  });
+  assert.equal(npHidden.statusCode, 200);
+  assert.equal(npHidden.json().game.gameName, "REPO");
+  assert.equal(npHidden.json().game.posterUrl, null);
+
+  // Diary search matches both overridden and original title
+  const searchByOverride = await app.inject({
+    url: "/api/v1/diary?q=REPO",
+    headers: readHeaders,
+  });
+  assert.equal(searchByOverride.json().totalCount, 1);
+  const searchByOriginal = await app.inject({
+    url: "/api/v1/diary?q=R.E.P.O.",
+    headers: readHeaders,
+  });
+  assert.equal(searchByOriginal.json().totalCount, 1);
+
+  // Reject invalid magic bytes on poster upload
+  const badUpload = await app.inject({
+    method: "POST",
+    url: `/api/items/${itemId}/poster`,
+    headers: { cookie, "content-type": "image/png" },
+    payload: Buffer.from("not-really-a-png-file"),
+  });
+  assert.equal(badUpload.statusCode, 400);
+
+  // Upload a valid 1x1 PNG local poster
+  const pngBytes = Buffer.from(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+    "hex",
+  );
+  const uploadRes = await app.inject({
+    method: "POST",
+    url: `/api/items/${itemId}/poster`,
+    headers: { cookie, "content-type": "image/png" },
+    payload: pngBytes,
+  });
+  assert.equal(uploadRes.statusCode, 200);
+  const uploadedItem = uploadRes.json();
+  assert.ok(uploadedItem.localPoster && uploadedItem.localPoster.endsWith(".png"));
+  assert.equal(
+    uploadedItem.posterUrl,
+    `/api/v1/posters/${uploadedItem.localPoster}`,
+  );
+  const storedFilePath = join(dir, "posters", uploadedItem.localPoster);
+  assert.equal(existsSync(storedFilePath), true);
+
+  // Poster endpoint enforces requireRead and serves exact bytes with ETag
+  const unauthPoster = await app.inject({
+    url: uploadedItem.posterUrl,
+  });
+  assert.equal(unauthPoster.statusCode, 401);
+
+  const tokenPoster = await app.inject({
+    url: uploadedItem.posterUrl,
+    headers: readHeaders,
+  });
+  assert.equal(tokenPoster.statusCode, 200);
+  assert.equal(tokenPoster.headers["content-type"], "image/png");
+  assert.deepEqual(tokenPoster.rawPayload, pngBytes);
+  const posterEtag = tokenPoster.headers["etag"] as string;
+  const cachedPoster = await app.inject({
+    url: uploadedItem.posterUrl,
+    headers: { ...readHeaders, "if-none-match": posterEtag },
+  });
+  assert.equal(cachedPoster.statusCode, 304);
+
+  // External Read API (token auth) expands local poster path to absolute PUBLIC_ORIGIN URL
+  const tokenOverview = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: readHeaders,
+  });
+  const expectedAbsUrl = `https://scrobbl.example.com/api/v1/posters/${uploadedItem.localPoster}`;
+  assert.equal(tokenOverview.json().topGames[0].item.posterUrl, expectedAbsUrl);
+  assert.equal(tokenOverview.json().gameNowPlaying.posterUrl, expectedAbsUrl);
+
+  const tokenFeed = await app.inject({
+    url: "/api/v1/feed.json",
+    headers: readHeaders,
+  });
+  assert.equal(tokenFeed.json().items[0].image, expectedAbsUrl);
+
+  // Browser session cookie keeps local poster URL relative for same-origin/dev-proxy compatibility
+  const cookieOverview = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: { cookie },
+  });
+  assert.equal(
+    cookieOverview.json().topGames[0].item.posterUrl,
+    `/api/v1/posters/${uploadedItem.localPoster}`,
+  );
+
+  // Reset all overrides restores upstream title & cover and deletes local poster file from disk
+  const resetRes = await app.inject({
+    method: "PATCH",
+    url: `/api/items/${itemId}`,
+    headers: { cookie },
+    payload: { resetAll: true },
+  });
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(resetRes.json().title, "R.E.P.O.");
+  assert.equal(
+    resetRes.json().posterUrl,
+    "https://cdn.example.com/repo-original.jpg",
+  );
+  assert.equal(resetRes.json().localPoster, null);
+  assert.equal(resetRes.json().overrides, null);
+  assert.equal(existsSync(storedFilePath), false);
 });

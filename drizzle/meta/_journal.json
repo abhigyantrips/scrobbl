@@ -8,6 +8,13 @@
       "when": 1797616519197,
       "tag": "0000_glamorous_hellcat",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797839227483,
+      "tag": "0001_lovely_meteorite",
+      "breakpoints": true
     }
   ]
 }

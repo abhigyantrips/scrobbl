@@ -110,6 +110,18 @@ export const updateLogSchema = z.object({
   tags: tagsArraySchema.optional(),
 });
 
+export const overrideResetFieldSchema = z.enum([
+  "title",
+  "subtitle",
+  "year",
+  "poster",
+  "runtimeMinutes",
+  "pageCount",
+  "episodeCount",
+]);
+
+export type OverrideResetField = z.infer<typeof overrideResetFieldSchema>;
+
 export const updateItemSchema = z.object({
   title: z.string().trim().min(1).max(300).optional(),
   subtitle: z.string().trim().max(300).nullable().optional(),
@@ -119,6 +131,8 @@ export const updateItemSchema = z.object({
   pageCount: z.number().int().min(1).max(100_000).nullable().optional(),
   episodeCount: z.number().int().min(1).max(100_000).nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+  resetFields: z.array(overrideResetFieldSchema).max(10).optional(),
+  resetAll: z.boolean().optional(),
 });
 
 export const searchQuerySchema = z.object({

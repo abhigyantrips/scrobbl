@@ -12,6 +12,7 @@ import { useQuickLog } from "@/lib/quick-log-context";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { HeaderNowPlayingPill } from "./now-playing-bar";
+import { ScrobblLogo } from "./scrobbl-logo";
 import { Button } from "./ui/button";
 
 const NAV_ITEMS = [
@@ -45,40 +46,41 @@ export function NavHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-6 min-w-0">
+      <div className="mx-auto flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] min-h-18 max-w-6xl items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6 md:h-18 md:py-0">
+        <div className="flex items-center justify-start min-w-0">
           <Link
             to="/"
-            className="font-serif text-xl font-medium tracking-tight shrink-0"
+            aria-label="Scrobbl."
+            className="inline-flex items-center text-foreground shrink-0"
           >
-            scrobbl
+            <ScrobblLogo className="h-9 w-auto" />
           </Link>
-
-          <nav className="flex items-center gap-1 overflow-x-auto">
-            {NAV_ITEMS.map((item) => {
-              const active =
-                item.to === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.to);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={cn(
-                    "rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap",
-                    active
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <nav className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto md:order-none md:w-auto">
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.to === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.to);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap",
+                  active
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center justify-end gap-1.5 min-w-0">
           <HeaderNowPlayingPill
             music={nowPlaying?.music ?? null}
             game={nowPlaying?.game ?? null}

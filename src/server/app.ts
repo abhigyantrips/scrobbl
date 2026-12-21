@@ -33,6 +33,11 @@ import {
   type GameSyncService,
 } from "./sync/scheduler.js";
 import { resolveTimezone } from "./dates.js";
+import {
+  ALLOWED_POSTER_MIME_TYPES,
+  getPostersDir,
+  MAX_LOCAL_POSTER_BYTES,
+} from "./posters.js";
 
 export type AppOptions = {
   databasePath: string;
@@ -72,6 +77,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     options.databasePath,
     options.migrationsFolder ?? resolve("drizzle"),
   );
+  const postersDir = getPostersDir(options.databasePath);
 
   const trustCloudflare = Boolean(options.trustCloudflare);
   const defaultTimezone = resolveTimezone(options.timezone);
@@ -113,6 +119,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   try {
     await app.register(cookie, { secret: options.sessionSecret });
+    app.addContentTypeParser(
+      [...ALLOWED_POSTER_MIME_TYPES],
+      { parseAs: "buffer", bodyLimit: MAX_LOCAL_POSTER_BYTES },
+      (_request, body, done) => {
+        done(null, body);
+      },
+    );
     await app.register(rateLimit, {
       global: false,
       max: 120,
@@ -205,6 +218,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       guards,
       providers,
       defaultTimezone,
+      postersDir,
     });
 
     registerReadApiRoutes(app, {
@@ -212,6 +226,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       guards,
       defaultTimezone,
       publicOrigin: options.publicOrigin,
+      postersDir,
     });
 
     registerAdminRoutes(app, {

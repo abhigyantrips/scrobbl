@@ -142,7 +142,9 @@ export function createSteamSyncClient(options: {
 
     if (gameId && gameName) {
       const state = db.getGameSyncState("steam", gameId);
-      const item = state?.itemId ? db.getMediaItemById(state.itemId) : null;
+      const item = state?.itemId
+        ? db.getMediaItemById(state.itemId)
+        : db.findMediaItemByExternal("manual", "game", `steam:${gameId}`);
       const sameGame =
         wasActiveSteam && current?.externalGameId === gameId;
 
@@ -150,14 +152,19 @@ export function createSteamSyncClient(options: {
         platform: "steam",
         externalGameId: gameId,
         itemId: item?.id ?? state?.itemId ?? null,
-        gameName,
-        posterUrl: item?.posterUrl ?? steamCoverUrl(gameId),
+        gameName: item ? item.title : gameName,
+        posterUrl: item ? item.posterUrl : steamCoverUrl(gameId),
         startedAt: sameGame ? (current?.startedAt ?? now) : now,
         updatedAt: now,
         active: true,
       });
 
-      return { active: true, gameId, gameName, justStopped: false };
+      return {
+        active: true,
+        gameId,
+        gameName: item ? item.title : gameName,
+        justStopped: false,
+      };
     }
 
     if (wasActiveSteam) {

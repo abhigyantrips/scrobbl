@@ -86,6 +86,13 @@ export function formatHoursCompact(minutes: number): string {
   return hours >= 10 ? `${Math.round(hours)}h` : `${hours.toFixed(1)}h`;
 }
 
+export function formatChartMinutes(minutes: number): string {
+  if (minutes <= 0) return "0";
+  if (minutes < 60) return `${Math.round(minutes)}m`;
+  const hours = minutes / 60;
+  return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+}
+
 export function formatLogUnit(
   log: Pick<
     ConsumptionLog,

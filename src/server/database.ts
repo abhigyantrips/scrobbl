@@ -22,6 +22,8 @@ import type {
   ItemSuggestionResponse,
   LogSource,
   MediaItem,
+  MediaItemOverrides,
+  MediaItemUpstream,
   MediaKind,
   MediaProvider,
   MusicAnalyticsResponse,
@@ -43,7 +45,9 @@ import {
   listDateStringsBetween,
   resolveTimezone,
 } from "./dates.js";
+import { localPosterUrl } from "./posters.js";
 import * as schema from "./schema.js";
+import type { OverrideResetField } from "../shared/validation.js";
 
 export type ScrobblDrizzleDb = BetterSQLite3Database<typeof schema>;
 
@@ -128,24 +132,131 @@ function decodeMusicCursor(cursor: string): [number, string] | null {
   }
 }
 
-export function mapMediaItemRow(row: schema.MediaItemRow): MediaItem {
+function parseOverridesJson(
+  raw: string | null | undefined,
+): MediaItemOverrides | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const overrides: MediaItemOverrides = {};
+    if (typeof obj.title === "string" && obj.title.trim()) {
+      overrides.title = obj.title;
+    }
+    if ("subtitle" in obj) {
+      overrides.subtitle = typeof obj.subtitle === "string" ? obj.subtitle : null;
+    }
+    if ("year" in obj) {
+      overrides.year = typeof obj.year === "number" ? obj.year : null;
+    }
+    if ("localPoster" in obj) {
+      overrides.localPoster =
+        typeof obj.localPoster === "string" && obj.localPoster.trim()
+          ? obj.localPoster
+          : null;
+    }
+    if ("posterUrl" in obj) {
+      overrides.posterUrl =
+        typeof obj.posterUrl === "string" && obj.posterUrl.trim()
+          ? obj.posterUrl
+          : null;
+    }
+    if ("runtimeMinutes" in obj) {
+      overrides.runtimeMinutes =
+        typeof obj.runtimeMinutes === "number" ? obj.runtimeMinutes : null;
+    }
+    if ("pageCount" in obj) {
+      overrides.pageCount =
+        typeof obj.pageCount === "number" ? obj.pageCount : null;
+    }
+    if ("episodeCount" in obj) {
+      overrides.episodeCount =
+        typeof obj.episodeCount === "number" ? obj.episodeCount : null;
+    }
+    return Object.keys(overrides).length > 0 ? overrides : null;
+  } catch {
+    return null;
+  }
+}
+
+function serializeOverrides(
+  overrides: MediaItemOverrides | null,
+): string | null {
+  if (!overrides || Object.keys(overrides).length === 0) return null;
+  return JSON.stringify(overrides);
+}
+
+function resolveMediaItem(base: {
+  id: string;
+  kind: MediaKind;
+  provider: MediaProvider;
+  externalId: string;
+  title: string;
+  subtitle: string | null;
+  year: number | null;
+  posterUrl: string | null;
+  localPoster: string | null;
+  runtimeMinutes: number | null;
+  pageCount: number | null;
+  episodeCount: number | null;
+  metadataJson: string | null;
+  overridesJson: string | null;
+  createdAt: number;
+  updatedAt: number;
+}): MediaItem {
+  const overrides = parseOverridesJson(base.overridesJson);
+  const localPoster =
+    overrides && "localPoster" in overrides
+      ? (overrides.localPoster ?? null)
+      : base.localPoster;
+
+  let posterUrl: string | null;
+  if (localPoster) {
+    posterUrl = localPosterUrl(localPoster);
+  } else if (overrides && "posterUrl" in overrides) {
+    posterUrl = overrides.posterUrl ?? null;
+  } else {
+    posterUrl = base.posterUrl;
+  }
+
   return {
-    id: row.id,
-    kind: row.kind,
-    provider: row.provider,
-    externalId: row.externalId,
-    title: row.title,
-    subtitle: row.subtitle,
-    year: row.year,
-    posterUrl: row.posterUrl,
-    localPoster: row.localPoster,
-    runtimeMinutes: row.runtimeMinutes,
-    pageCount: row.pageCount,
-    episodeCount: row.episodeCount,
-    metadata: parseJsonObject(row.metadataJson),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    id: base.id,
+    kind: base.kind,
+    provider: base.provider,
+    externalId: base.externalId,
+    title: overrides?.title ?? base.title,
+    subtitle:
+      overrides && "subtitle" in overrides
+        ? (overrides.subtitle ?? null)
+        : base.subtitle,
+    year:
+      overrides && "year" in overrides ? (overrides.year ?? null) : base.year,
+    posterUrl,
+    localPoster,
+    runtimeMinutes:
+      overrides && "runtimeMinutes" in overrides
+        ? (overrides.runtimeMinutes ?? null)
+        : base.runtimeMinutes,
+    pageCount:
+      overrides && "pageCount" in overrides
+        ? (overrides.pageCount ?? null)
+        : base.pageCount,
+    episodeCount:
+      overrides && "episodeCount" in overrides
+        ? (overrides.episodeCount ?? null)
+        : base.episodeCount,
+    metadata: parseJsonObject(base.metadataJson),
+    overrides,
+    createdAt: base.createdAt,
+    updatedAt: base.updatedAt,
   };
+}
+
+export function mapMediaItemRow(row: schema.MediaItemRow): MediaItem {
+  return resolveMediaItem(row);
 }
 
 export function mapConsumptionLogRow(
@@ -207,6 +318,7 @@ type RawJoinedLogRow = {
   item_page_count: number | null;
   item_episode_count: number | null;
   item_metadata_json: string | null;
+  item_overrides_json: string | null;
   item_created_at: number;
   item_updated_at: number;
 };
@@ -245,6 +357,7 @@ const JOINED_LOG_SELECT = `
     i.page_count AS item_page_count,
     i.episode_count AS item_episode_count,
     i.metadata_json AS item_metadata_json,
+    i.overrides_json AS item_overrides_json,
     i.created_at AS item_created_at,
     i.updated_at AS item_updated_at
   FROM consumption_logs l
@@ -272,7 +385,7 @@ function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
     source: row.log_source,
     createdAt: row.log_created_at,
     updatedAt: row.log_updated_at,
-    item: {
+    item: resolveMediaItem({
       id: row.item_id,
       kind: row.item_kind,
       provider: row.item_provider,
@@ -285,10 +398,11 @@ function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
       runtimeMinutes: row.item_runtime_minutes,
       pageCount: row.item_page_count,
       episodeCount: row.item_episode_count,
-      metadata: parseJsonObject(row.item_metadata_json),
+      metadataJson: row.item_metadata_json,
+      overridesJson: row.item_overrides_json,
       createdAt: row.item_created_at,
       updatedAt: row.item_updated_at,
-    },
+    }),
   };
 }
 
@@ -347,6 +461,8 @@ export type UpdateMediaItemPatch = {
   pageCount?: number | null;
   episodeCount?: number | null;
   metadata?: Record<string, unknown> | null;
+  resetFields?: OverrideResetField[];
+  resetAll?: boolean;
 };
 
 export type CreateConsumptionLogInput = {
@@ -590,11 +706,15 @@ export class ScrobblDatabase {
         WHERE kind = ?
           AND (
             lower(title) LIKE ? ESCAPE '\\'
+            OR lower(coalesce(json_extract(overrides_json, '$.title'), '')) LIKE ? ESCAPE '\\'
             OR lower(coalesce(subtitle, '')) LIKE ? ESCAPE '\\'
+            OR lower(coalesce(json_extract(overrides_json, '$.subtitle'), '')) LIKE ? ESCAPE '\\'
           )
         ORDER BY
           CASE
+            WHEN lower(coalesce(json_extract(overrides_json, '$.title'), title)) = ? THEN 0
             WHEN lower(title) = ? THEN 0
+            WHEN lower(coalesce(json_extract(overrides_json, '$.title'), title)) LIKE ? ESCAPE '\\' THEN 1
             WHEN lower(title) LIKE ? ESCAPE '\\' THEN 1
             ELSE 2
           END,
@@ -606,7 +726,11 @@ export class ScrobblDatabase {
         kind,
         containsPattern,
         containsPattern,
+        containsPattern,
+        containsPattern,
         trimmed,
+        trimmed,
+        prefixPattern,
         prefixPattern,
         limit,
       ) as {
@@ -623,27 +747,31 @@ export class ScrobblDatabase {
       page_count: number | null;
       episode_count: number | null;
       metadata_json: string | null;
+      overrides_json: string | null;
       created_at: number;
       updated_at: number;
     }[];
 
-    return rows.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      provider: row.provider,
-      externalId: row.external_id,
-      title: row.title,
-      subtitle: row.subtitle,
-      year: row.year,
-      posterUrl: row.poster_url,
-      localPoster: row.local_poster,
-      runtimeMinutes: row.runtime_minutes,
-      pageCount: row.page_count,
-      episodeCount: row.episode_count,
-      metadata: parseJsonObject(row.metadata_json),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+    return rows.map((row) =>
+      resolveMediaItem({
+        id: row.id,
+        kind: row.kind,
+        provider: row.provider,
+        externalId: row.external_id,
+        title: row.title,
+        subtitle: row.subtitle,
+        year: row.year,
+        posterUrl: row.poster_url,
+        localPoster: row.local_poster,
+        runtimeMinutes: row.runtime_minutes,
+        pageCount: row.page_count,
+        episodeCount: row.episode_count,
+        metadataJson: row.metadata_json,
+        overridesJson: row.overrides_json,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }),
+    );
   }
 
   upsertMediaItem(input: UpsertMediaItemInput, now = Date.now()): MediaItem {
@@ -653,32 +781,41 @@ export class ScrobblDatabase {
         ? slugifyManualId(input.title)
         : slugifyManualId(input.title));
 
-    const existing = this.findMediaItemByExternal(
-      input.provider,
-      input.kind,
-      externalId,
-    );
+    const existing = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(
+        and(
+          eq(schema.mediaItems.provider, input.provider),
+          eq(schema.mediaItems.kind, input.kind),
+          eq(schema.mediaItems.externalId, externalId),
+        ),
+      )
+      .get();
 
     if (existing) {
-      const updated = this.updateMediaItem(
-        existing.id,
-        {
-          title: input.title || existing.title,
-          subtitle:
-            input.subtitle !== undefined ? input.subtitle : existing.subtitle,
-          year: input.year !== undefined ? input.year : existing.year,
-          posterUrl:
-            existing.posterUrl ?? (input.posterUrl ?? null),
-          runtimeMinutes:
-            existing.runtimeMinutes ?? (input.runtimeMinutes ?? null),
-          pageCount: existing.pageCount ?? (input.pageCount ?? null),
-          episodeCount:
-            existing.episodeCount ?? (input.episodeCount ?? null),
-          metadata: existing.metadata ?? (input.metadata ?? null),
-        },
-        now,
-      );
-      return updated ?? existing;
+      // Only refresh upstream base columns — user overrides and local posters are preserved.
+      const next = {
+        title: input.title || existing.title,
+        subtitle:
+          input.subtitle !== undefined ? input.subtitle : existing.subtitle,
+        year: input.year !== undefined ? input.year : existing.year,
+        posterUrl: existing.posterUrl ?? (input.posterUrl ?? null),
+        runtimeMinutes:
+          existing.runtimeMinutes ?? (input.runtimeMinutes ?? null),
+        pageCount: existing.pageCount ?? (input.pageCount ?? null),
+        episodeCount: existing.episodeCount ?? (input.episodeCount ?? null),
+        metadataJson:
+          existing.metadataJson ??
+          (input.metadata ? JSON.stringify(input.metadata) : null),
+        updatedAt: now,
+      };
+      this.db
+        .update(schema.mediaItems)
+        .set(next)
+        .where(eq(schema.mediaItems.id, existing.id))
+        .run();
+      return mapMediaItemRow({ ...existing, ...next });
     }
 
     const id = randomUUID();
@@ -696,6 +833,7 @@ export class ScrobblDatabase {
       pageCount: input.pageCount ?? null,
       episodeCount: input.episodeCount ?? null,
       metadataJson: input.metadata ? JSON.stringify(input.metadata) : null,
+      overridesJson: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -704,11 +842,11 @@ export class ScrobblDatabase {
     return mapMediaItemRow(row);
   }
 
-  updateMediaItem(
+  applyMediaItemOverrides(
     id: string,
     patch: UpdateMediaItemPatch,
     now = Date.now(),
-  ): MediaItem | null {
+  ): { item: MediaItem; removedLocalPoster: string | null } | null {
     const existing = this.db
       .select()
       .from(schema.mediaItems)
@@ -716,29 +854,91 @@ export class ScrobblDatabase {
       .get();
     if (!existing) return null;
 
+    const currentOverrides = parseOverridesJson(existing.overridesJson) ?? {};
+    const prevLocalPoster =
+      currentOverrides.localPoster ?? existing.localPoster ?? null;
+
+    const nextOverrides: MediaItemOverrides = patch.resetAll
+      ? {}
+      : { ...currentOverrides };
+
+    if (!patch.resetAll && patch.resetFields) {
+      for (const field of patch.resetFields) {
+        if (field === "poster") {
+          delete nextOverrides.posterUrl;
+          delete nextOverrides.localPoster;
+        } else {
+          delete nextOverrides[field];
+        }
+      }
+    }
+
+    if (patch.title !== undefined) {
+      if (patch.title === existing.title) {
+        delete nextOverrides.title;
+      } else {
+        nextOverrides.title = patch.title;
+      }
+    }
+    if (patch.subtitle !== undefined) {
+      if (patch.subtitle === existing.subtitle) {
+        delete nextOverrides.subtitle;
+      } else {
+        nextOverrides.subtitle = patch.subtitle;
+      }
+    }
+    if (patch.year !== undefined) {
+      if (patch.year === existing.year) {
+        delete nextOverrides.year;
+      } else {
+        nextOverrides.year = patch.year;
+      }
+    }
+    if (patch.posterUrl !== undefined) {
+      delete nextOverrides.localPoster;
+      if (patch.posterUrl === existing.posterUrl) {
+        delete nextOverrides.posterUrl;
+      } else {
+        nextOverrides.posterUrl = patch.posterUrl;
+      }
+    }
+    if (patch.runtimeMinutes !== undefined) {
+      if (patch.runtimeMinutes === existing.runtimeMinutes) {
+        delete nextOverrides.runtimeMinutes;
+      } else {
+        nextOverrides.runtimeMinutes = patch.runtimeMinutes;
+      }
+    }
+    if (patch.pageCount !== undefined) {
+      if (patch.pageCount === existing.pageCount) {
+        delete nextOverrides.pageCount;
+      } else {
+        nextOverrides.pageCount = patch.pageCount;
+      }
+    }
+    if (patch.episodeCount !== undefined) {
+      if (patch.episodeCount === existing.episodeCount) {
+        delete nextOverrides.episodeCount;
+      } else {
+        nextOverrides.episodeCount = patch.episodeCount;
+      }
+    }
+
+    const nextLocalPoster = nextOverrides.localPoster ?? null;
+    const removedLocalPoster =
+      prevLocalPoster && prevLocalPoster !== nextLocalPoster
+        ? prevLocalPoster
+        : null;
+
     const next = {
-      title: patch.title !== undefined ? patch.title : existing.title,
-      subtitle:
-        patch.subtitle !== undefined ? patch.subtitle : existing.subtitle,
-      year: patch.year !== undefined ? patch.year : existing.year,
-      posterUrl:
-        patch.posterUrl !== undefined ? patch.posterUrl : existing.posterUrl,
-      runtimeMinutes:
-        patch.runtimeMinutes !== undefined
-          ? patch.runtimeMinutes
-          : existing.runtimeMinutes,
-      pageCount:
-        patch.pageCount !== undefined ? patch.pageCount : existing.pageCount,
-      episodeCount:
-        patch.episodeCount !== undefined
-          ? patch.episodeCount
-          : existing.episodeCount,
+      localPoster: nextLocalPoster,
       metadataJson:
         patch.metadata !== undefined
           ? patch.metadata
             ? JSON.stringify(patch.metadata)
             : null
           : existing.metadataJson,
+      overridesJson: serializeOverrides(nextOverrides),
       updatedAt: now,
     };
 
@@ -748,7 +948,57 @@ export class ScrobblDatabase {
       .where(eq(schema.mediaItems.id, id))
       .run();
 
-    return mapMediaItemRow({ ...existing, ...next });
+    return {
+      item: mapMediaItemRow({ ...existing, ...next }),
+      removedLocalPoster,
+    };
+  }
+
+  updateMediaItem(
+    id: string,
+    patch: UpdateMediaItemPatch,
+    now = Date.now(),
+  ): MediaItem | null {
+    return this.applyMediaItemOverrides(id, patch, now)?.item ?? null;
+  }
+
+  setItemLocalPoster(
+    id: string,
+    filename: string,
+    now = Date.now(),
+  ): { item: MediaItem; removedLocalPoster: string | null } | null {
+    const existing = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(eq(schema.mediaItems.id, id))
+      .get();
+    if (!existing) return null;
+
+    const currentOverrides = parseOverridesJson(existing.overridesJson) ?? {};
+    const prevLocalPoster =
+      currentOverrides.localPoster ?? existing.localPoster ?? null;
+
+    const nextOverrides: MediaItemOverrides = { ...currentOverrides };
+    delete nextOverrides.posterUrl;
+    nextOverrides.localPoster = filename;
+
+    const next = {
+      localPoster: filename,
+      overridesJson: serializeOverrides(nextOverrides),
+      updatedAt: now,
+    };
+
+    this.db
+      .update(schema.mediaItems)
+      .set(next)
+      .where(eq(schema.mediaItems.id, id))
+      .run();
+
+    return {
+      item: mapMediaItemRow({ ...existing, ...next }),
+      removedLocalPoster:
+        prevLocalPoster && prevLocalPoster !== filename ? prevLocalPoster : null,
+    };
   }
 
   createConsumptionLog(
@@ -985,14 +1235,21 @@ export class ScrobblDatabase {
       .where(eq(schema.gameNowPlaying.id, 1))
       .get();
 
+    const linkedGameItem =
+      gameRow && gameRow.active && gameRow.itemId
+        ? this.getMediaItemById(gameRow.itemId)
+        : null;
+
     const game: GameNowPlayingInfo | null =
       gameRow && gameRow.active
         ? {
             platform: gameRow.platform,
             externalGameId: gameRow.externalGameId,
             itemId: gameRow.itemId,
-            gameName: gameRow.gameName,
-            posterUrl: gameRow.posterUrl,
+            gameName: linkedGameItem ? linkedGameItem.title : gameRow.gameName,
+            posterUrl: linkedGameItem
+              ? linkedGameItem.posterUrl
+              : gameRow.posterUrl,
             startedAt: gameRow.startedAt,
             updatedAt: gameRow.updatedAt,
           }
@@ -1165,44 +1422,97 @@ export class ScrobblDatabase {
       }
     }
 
+    const dailyLogWhere = startDate ? "WHERE l.logged_date >= ?" : "";
     const dailyLogRows = this.sqlite
       .prepare(
         `
-        SELECT logged_date AS date, kind, COUNT(*) AS count
-        FROM consumption_logs
-        ${logDateFilter}
-        GROUP BY logged_date, kind
-        ORDER BY logged_date ASC
+        SELECT
+          l.logged_date AS date,
+          l.kind AS kind,
+          ROUND(
+            SUM(
+              CASE l.kind
+                WHEN 'game' THEN COALESCE(l.duration_minutes, 0)
+                WHEN 'movie' THEN COALESCE(
+                  l.duration_minutes,
+                  (COALESCE(l.progress_percent, 100.0) / 100.0) * COALESCE(json_extract(i.overrides_json, '$.runtimeMinutes'), i.runtime_minutes, 110)
+                )
+                WHEN 'tv' THEN COALESCE(
+                  l.duration_minutes,
+                  (
+                    CASE
+                      WHEN l.ep_start IS NOT NULL AND l.ep_end IS NOT NULL THEN (l.ep_end - l.ep_start + 1)
+                      WHEN l.ep_start IS NOT NULL THEN 1
+                      ELSE 1
+                    END
+                  ) * COALESCE(json_extract(i.overrides_json, '$.runtimeMinutes'), i.runtime_minutes, 45)
+                )
+                WHEN 'anime' THEN COALESCE(
+                  l.duration_minutes,
+                  (
+                    CASE
+                      WHEN l.ep_start IS NOT NULL AND l.ep_end IS NOT NULL THEN (l.ep_end - l.ep_start + 1)
+                      WHEN l.ep_start IS NOT NULL THEN 1
+                      ELSE 1
+                    END
+                  ) * COALESCE(json_extract(i.overrides_json, '$.runtimeMinutes'), i.runtime_minutes, 24)
+                )
+                WHEN 'book' THEN COALESCE(
+                  l.duration_minutes,
+                  (
+                    COALESCE(
+                      l.pages_read,
+                      CASE
+                        WHEN l.page_start IS NOT NULL AND l.page_end IS NOT NULL THEN (l.page_end - l.page_start + 1)
+                        WHEN l.progress_percent IS NOT NULL AND COALESCE(json_extract(i.overrides_json, '$.pageCount'), i.page_count) IS NOT NULL THEN (l.progress_percent / 100.0) * COALESCE(json_extract(i.overrides_json, '$.pageCount'), i.page_count)
+                        ELSE 20.0
+                      END
+                    ) * 1.5
+                  )
+                )
+                ELSE 0
+              END
+            )
+          ) AS minutes
+        FROM consumption_logs l
+        LEFT JOIN media_items i ON i.id = l.item_id
+        ${dailyLogWhere}
+        GROUP BY l.logged_date, l.kind
+        ORDER BY l.logged_date ASC
         `,
       )
       .all(...logDateParams) as {
       date: string;
       kind: MediaKind;
-      count: number;
+      minutes: number;
     }[];
 
     for (const row of dailyLogRows) {
+      const minutes = Math.max(0, Math.round(row.minutes));
       const point = ensureDay(row.date);
-      point[row.kind] += row.count;
-      point.total += row.count;
+      point[row.kind] += minutes;
+      point.total += minutes;
     }
 
     const dailyMusicRows = this.sqlite
       .prepare(
         `
-        SELECT listened_date AS date, COUNT(*) AS count
+        SELECT
+          listened_date AS date,
+          COALESCE(SUM(COALESCE(duration_ms, 210000)), 0) AS total_ms
         FROM music_listens
         ${musicDateFilter}
         GROUP BY listened_date
         ORDER BY listened_date ASC
         `,
       )
-      .all(...musicDateParams) as { date: string; count: number }[];
+      .all(...musicDateParams) as { date: string; total_ms: number }[];
 
     for (const row of dailyMusicRows) {
+      const minutes = Math.max(0, Math.round(row.total_ms / 60_000));
       const point = ensureDay(row.date);
-      point.music += row.count;
-      point.total += row.count;
+      point.music += minutes;
+      point.total += minutes;
     }
 
     const dailyActivity = Array.from(dailyMap.values()).sort((a, b) =>
@@ -1257,6 +1567,7 @@ export class ScrobblDatabase {
       page_count: number | null;
       episode_count: number | null;
       metadata_json: string | null;
+      overrides_json: string | null;
       created_at: number;
       updated_at: number;
       total_minutes: number;
@@ -1265,7 +1576,7 @@ export class ScrobblDatabase {
     }[];
 
     const topGames: TopGameStat[] = topGameRows.map((row) => ({
-      item: {
+      item: resolveMediaItem({
         id: row.id,
         kind: row.kind,
         provider: row.provider,
@@ -1278,10 +1589,11 @@ export class ScrobblDatabase {
         runtimeMinutes: row.runtime_minutes,
         pageCount: row.page_count,
         episodeCount: row.episode_count,
-        metadata: parseJsonObject(row.metadata_json),
+        metadataJson: row.metadata_json,
+        overridesJson: row.overrides_json,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
-      },
+      }),
       totalMinutes: row.total_minutes,
       sessions: row.sessions,
       lastPlayedAt: row.last_played_at,
@@ -1428,9 +1740,9 @@ export class ScrobblDatabase {
     if (filters.q && filters.q.trim()) {
       const pattern = `%${escapeLike(filters.q.trim().toLowerCase())}%`;
       conditions.push(
-        "(lower(i.title) LIKE ? ESCAPE '\\' OR lower(coalesce(i.subtitle, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(l.note, '')) LIKE ? ESCAPE '\\')",
+        "(lower(i.title) LIKE ? ESCAPE '\\' OR lower(coalesce(json_extract(i.overrides_json, '$.title'), '')) LIKE ? ESCAPE '\\' OR lower(coalesce(i.subtitle, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(json_extract(i.overrides_json, '$.subtitle'), '')) LIKE ? ESCAPE '\\' OR lower(coalesce(l.note, '')) LIKE ? ESCAPE '\\')",
       );
-      params.push(pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern, pattern);
     }
     if (filters.from) {
       conditions.push("l.logged_date >= ?");
@@ -1536,8 +1848,23 @@ export class ScrobblDatabase {
   }
 
   getItemDetail(itemId: string): ItemDetailResponse | null {
-    const item = this.getMediaItemById(itemId);
-    if (!item) return null;
+    const rawItem = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(eq(schema.mediaItems.id, itemId))
+      .get();
+    if (!rawItem) return null;
+
+    const item = mapMediaItemRow(rawItem);
+    const upstream: MediaItemUpstream = {
+      title: rawItem.title,
+      subtitle: rawItem.subtitle,
+      year: rawItem.year,
+      posterUrl: rawItem.posterUrl,
+      runtimeMinutes: rawItem.runtimeMinutes,
+      pageCount: rawItem.pageCount,
+      episodeCount: rawItem.episodeCount,
+    };
 
     const logRows = this.db
       .select()
@@ -1599,6 +1926,7 @@ export class ScrobblDatabase {
 
     return {
       item,
+      upstream,
       totals: {
         logCount: logs.length,
         totalMinutes,

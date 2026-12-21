@@ -15,6 +15,7 @@ import {
 import type { MediaItem, TimeRange } from "../../../shared/types";
 import { fetchOverview } from "@/lib/api";
 import {
+  formatChartMinutes,
   formatClockTime,
   formatDuration,
   formatHoursCompact,
@@ -30,6 +31,75 @@ import { RangeSwitcher } from "@/components/range-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+type ActivityTooltipEntry = {
+  dataKey?: string | number;
+  name?: string | number;
+  value?: number | string;
+  color?: string;
+};
+
+function DailyActivityTooltip({
+  active,
+  label,
+  payload,
+}: {
+  active?: boolean;
+  label?: string | number;
+  payload?: ReadonlyArray<ActivityTooltipEntry>;
+}) {
+  if (!active || !payload) return null;
+
+  const entries = payload
+    .map((entry) => ({
+      key: String(entry.dataKey ?? entry.name ?? ""),
+      name: String(entry.name ?? ""),
+      minutes: Math.round(Number(entry.value ?? 0)),
+      color: entry.color,
+    }))
+    .filter((entry) => entry.minutes > 0);
+
+  const totalMinutes = entries.reduce((sum, entry) => sum + entry.minutes, 0);
+
+  return (
+    <div className="rounded-lg border bg-card px-3 py-2 text-xs shadow-md space-y-1.5 min-w-36">
+      <p className="font-medium text-foreground">
+        {formatShortDate(String(label ?? ""))}
+      </p>
+      {entries.length === 0 ? (
+        <p className="text-muted-foreground">No activity</p>
+      ) : (
+        <>
+          <ul className="space-y-1">
+            {entries.map((entry) => (
+              <li
+                key={entry.key}
+                className="flex items-center justify-between gap-4"
+              >
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: entry.color }}
+                  />
+                  {entry.name}
+                </span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {formatDuration(entry.minutes)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {entries.length > 1 ? (
+            <div className="flex items-center justify-between gap-4 border-t pt-1 text-foreground font-medium">
+              <span>Total</span>
+              <span className="tabular-nums">{formatDuration(totalMinutes)}</span>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
 
 export function OverviewPage() {
   const [range, setRange] = useState<TimeRange>("30d");
@@ -169,7 +239,10 @@ export function OverviewPage() {
       {/* Stacked Daily Activity Chart */}
       <Card>
         <CardHeader className="flex-wrap">
-          <CardTitle>Daily Activity</CardTitle>
+          <div className="flex items-baseline gap-2">
+            <CardTitle>Daily Activity</CardTitle>
+            <span className="text-xs text-muted-foreground">Time spent</span>
+          </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             {(
               [
@@ -200,7 +273,7 @@ export function OverviewPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data.dailyActivity}
-                  margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
+                  margin={{ top: 8, right: 8, left: -8, bottom: 0 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -216,19 +289,20 @@ export function OverviewPage() {
                     minTickGap={24}
                   />
                   <YAxis
-                    allowDecimals={false}
+                    width={44}
+                    tickFormatter={formatChartMinutes}
                     tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
-                    labelFormatter={(label) => formatShortDate(String(label))}
-                    contentStyle={{
-                      backgroundColor: "var(--card)",
-                      borderColor: "var(--border)",
-                      borderRadius: "0.5rem",
-                      fontSize: "12px",
-                    }}
+                    content={(props) => (
+                      <DailyActivityTooltip
+                        active={props.active}
+                        label={props.label}
+                        payload={props.payload as ReadonlyArray<ActivityTooltipEntry> | undefined}
+                      />
+                    )}
                   />
                   <Bar
                     dataKey="movie"
