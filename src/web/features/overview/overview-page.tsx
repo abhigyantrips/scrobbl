@@ -155,13 +155,13 @@ export function OverviewPage() {
       key: "tv" as const,
       label: "TV Episodes",
       value: String(data.kpis.tv.episodes),
-      sub: `${data.kpis.tv.logCount} ${data.kpis.tv.logCount === 1 ? "log" : "logs"}`,
+      sub: `${data.kpis.tv.totalMinutes > 0 ? `${formatHoursCompact(data.kpis.tv.totalMinutes)} · ` : ""}${data.kpis.tv.logCount} ${data.kpis.tv.logCount === 1 ? "log" : "logs"}`,
     },
     {
       key: "anime" as const,
       label: "Anime Episodes",
       value: String(data.kpis.anime.episodes),
-      sub: `${data.kpis.anime.logCount} ${data.kpis.anime.logCount === 1 ? "log" : "logs"}`,
+      sub: `${data.kpis.anime.totalMinutes > 0 ? `${formatHoursCompact(data.kpis.anime.totalMinutes)} · ` : ""}${data.kpis.anime.logCount} ${data.kpis.anime.logCount === 1 ? "log" : "logs"}`,
     },
     {
       key: "game" as const,

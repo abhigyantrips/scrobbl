@@ -95,6 +95,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   >(null);
   const [editRuntime, setEditRuntime] = useState("");
   const [editPages, setEditPages] = useState("");
+  const [editBaselineEpisodes, setEditBaselineEpisodes] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -163,6 +164,11 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
     setEditPages(
       data.item.pageCount != null ? String(data.item.pageCount) : "",
     );
+    setEditBaselineEpisodes(
+      data.item.baselineEpisodes != null
+        ? String(data.item.baselineEpisodes)
+        : "",
+    );
     setPendingPosterFile(null);
     setPendingPosterPreview(null);
 
@@ -228,6 +234,9 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
     const parsedPages = editPages.trim()
       ? Number.parseInt(editPages, 10)
       : null;
+    const parsedBaselineEpisodes = editBaselineEpisodes.trim()
+      ? Number.parseInt(editBaselineEpisodes, 10)
+      : null;
 
     if (coverMode === "url" && !editPosterUrl.trim()) {
       setEditError("Enter an image URL or choose Hide / Default.");
@@ -277,6 +286,17 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
       }
     } else {
       patch.pageCount = parsedPages;
+    }
+
+    if (item.kind === "anime" || item.kind === "tv") {
+      if (parsedBaselineEpisodes !== item.baselineEpisodes) {
+        patch.baselineEpisodes = parsedBaselineEpisodes;
+      } else if (
+        parsedBaselineEpisodes === null &&
+        (item.baselineSeason != null || item.baselineEpisode != null)
+      ) {
+        patch.baselineEpisodes = null;
+      }
     }
 
     let posterFileToUpload: File | null = null;
@@ -337,7 +357,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
     );
   }
 
-  const { item, upstream, totals, storeLifetime, logs } = data;
+  const { item, upstream, totals, storeLifetime, episodeLifetime, logs } = data;
   const hasAnyOverrides = Boolean(
     item.overrides && Object.keys(item.overrides).length > 0,
   );
@@ -377,7 +397,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
         return `${totals.logCount} ${totals.logCount === 1 ? "log" : "logs"}${totals.totalMinutes > 0 ? ` · ${formatDuration(totals.totalMinutes)} watched` : ""}`;
       case "tv":
       case "anime":
-        return `${totals.totalEpisodes} ${totals.totalEpisodes === 1 ? "episode" : "episodes"} logged across ${totals.logCount} ${totals.logCount === 1 ? "entry" : "entries"}`;
+        return `${totals.totalEpisodes} ${totals.totalEpisodes === 1 ? "episode" : "episodes"} logged across ${totals.logCount} ${totals.logCount === 1 ? "entry" : "entries"}${totals.totalMinutes > 0 ? ` · ${formatDuration(totals.totalMinutes)} watched` : ""}`;
       case "book":
         return `${totals.totalPages.toLocaleString()} pages logged across ${totals.logCount} ${totals.logCount === 1 ? "session" : "sessions"}`;
     }
@@ -416,7 +436,10 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                 ) : null}
                 {item.runtimeMinutes ? (
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    · {formatDuration(item.runtimeMinutes)}
+                    ·{" "}
+                    {item.kind === "anime" || item.kind === "tv"
+                      ? `${item.runtimeMinutes}m / ep`
+                      : formatDuration(item.runtimeMinutes)}
                   </span>
                 ) : null}
                 {item.pageCount ? (
@@ -447,7 +470,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               ) : null}
             </div>
 
-            {storeLifetime.length > 0 ? (
+            {storeLifetime.length > 0 || episodeLifetime ? (
               <div className="flex flex-wrap gap-2">
                 {storeLifetime.map((ref) => (
                   <Badge
@@ -458,6 +481,30 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                     {formatDuration(ref.playtimeMinutes)}
                   </Badge>
                 ))}
+                {episodeLifetime?.totalEpisodes != null ? (
+                  <Badge variant="secondary">
+                    Lifetime: {episodeLifetime.totalEpisodes.toLocaleString()}{" "}
+                    {episodeLifetime.totalEpisodes === 1
+                      ? "episode"
+                      : "episodes"}
+                    {episodeLifetime.estimatedMinutes != null
+                      ? ` (~${formatDuration(episodeLifetime.estimatedMinutes)})`
+                      : ""}
+                  </Badge>
+                ) : null}
+                {episodeLifetime ? (
+                  <Badge variant="outline">
+                    {item.kind === "tv" &&
+                    episodeLifetime.baselineSeason != null &&
+                    episodeLifetime.baselineEpisode != null
+                      ? `Baseline: before S${String(episodeLifetime.baselineSeason).padStart(2, "0")} E${String(episodeLifetime.baselineEpisode + 1).padStart(2, "0")}${episodeLifetime.baselineEpisodes != null ? ` (${episodeLifetime.baselineEpisodes.toLocaleString()} eps)` : ""}`
+                      : episodeLifetime.baselineEpisodes != null
+                        ? item.kind === "anime"
+                          ? `Baseline: Ep 1–${episodeLifetime.baselineEpisodes.toLocaleString()}`
+                          : `Baseline: ${episodeLifetime.baselineEpisodes.toLocaleString()} prior eps`
+                        : "Baseline set"}
+                  </Badge>
+                ) : null}
               </div>
             ) : null}
 
@@ -756,7 +803,11 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <FieldLabel
-                  label="Runtime (minutes)"
+                  label={
+                    item.kind === "anime" || item.kind === "tv"
+                      ? "Episode runtime (minutes)"
+                      : "Runtime (minutes)"
+                  }
                   isCustom={isRuntimeCustom}
                   onReset={() =>
                     setEditRuntime(
@@ -773,25 +824,45 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   onChange={(e) => setEditRuntime(e.target.value)}
                 />
               </div>
-              <div>
-                <FieldLabel
-                  label="Page count"
-                  isCustom={isPagesCustom}
-                  onReset={() =>
-                    setEditPages(
-                      upstream.pageCount != null
-                        ? String(upstream.pageCount)
-                        : "",
-                    )
-                  }
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  value={editPages}
-                  onChange={(e) => setEditPages(e.target.value)}
-                />
-              </div>
+              {item.kind === "anime" || item.kind === "tv" ? (
+                <div>
+                  <FieldLabel
+                    label="Baseline episodes"
+                    isCustom={
+                      editBaselineEpisodes.trim() !== "" ||
+                      item.baselineSeason != null
+                    }
+                    onReset={() => setEditBaselineEpisodes("")}
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    value={editBaselineEpisodes}
+                    onChange={(e) => setEditBaselineEpisodes(e.target.value)}
+                    placeholder="None"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <FieldLabel
+                    label="Page count"
+                    isCustom={isPagesCustom}
+                    onReset={() =>
+                      setEditPages(
+                        upstream.pageCount != null
+                          ? String(upstream.pageCount)
+                          : "",
+                      )
+                    }
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    value={editPages}
+                    onChange={(e) => setEditPages(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
             {editError ? (

@@ -137,9 +137,19 @@ export function createMetadataProviders(
         if (input.kind === "movie" && input.runtimeMinutes == null) {
           return await tmdb.getMovieDetail(input.externalId);
         }
-        if (input.kind === "tv" && !input.metadata?.seasons) {
+        if (
+          input.kind === "tv" &&
+          (!input.metadata?.seasons || input.runtimeMinutes == null)
+        ) {
           return await tmdb.getTvDetail(input.externalId);
         }
+      }
+      if (
+        input.provider === "anilist" &&
+        input.kind === "anime" &&
+        input.runtimeMinutes == null
+      ) {
+        return await anilist.getAnimeById(input.externalId);
       }
       if (
         input.provider === "igdb" &&

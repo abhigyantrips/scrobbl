@@ -164,6 +164,8 @@ export type CreateLogPayload = {
   season?: number | null;
   epStart?: number | null;
   epEnd?: number | null;
+  baselineBeforeStart?: boolean;
+  baselineEpisodes?: number | null;
   pageStart?: number | null;
   pageEnd?: number | null;
   pagesRead?: number | null;
@@ -207,6 +209,9 @@ export function updateMediaItem(
     runtimeMinutes: number | null;
     pageCount: number | null;
     episodeCount: number | null;
+    baselineEpisodes: number | null;
+    baselineSeason: number | null;
+    baselineEpisode: number | null;
     resetFields: OverrideResetField[];
     resetAll: boolean;
   }>,

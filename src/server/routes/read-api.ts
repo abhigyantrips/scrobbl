@@ -12,14 +12,17 @@ import {
 import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
 import { LOCAL_POSTER_URL_PREFIX, readLocalPoster } from "../posters.js";
+import type { AniListProvider } from "../providers/anilist.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 
 const IGDB_BACKFILL_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+const ANILIST_BACKFILL_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
 
 export type ReadApiRoutesOptions = {
   db: ScrobblDatabase;
   guards: AuthGuards;
   igdb?: IgdbProvider;
+  anilist?: AniListProvider;
   defaultTimezone: string;
   publicOrigin?: string;
   postersDir: string;
@@ -147,11 +150,20 @@ export function registerReadApiRoutes(
   app: FastifyInstance,
   options: ReadApiRoutesOptions,
 ): void {
-  const { db, guards, igdb, defaultTimezone, publicOrigin, postersDir } =
-    options;
+  const {
+    db,
+    guards,
+    igdb,
+    anilist,
+    defaultTimezone,
+    publicOrigin,
+    postersDir,
+  } = options;
 
   const igdbBackfillAttemptedAt = new Map<string, number>();
   let inflightIgdbBackfill: Promise<void> | null = null;
+  const anilistBackfillAttemptedAt = new Map<string, number>();
+  let inflightAniListBackfill: Promise<void> | null = null;
 
   const ensureIgdbMetadataBackfilled = async (): Promise<void> => {
     if (!igdb?.configured) return;
@@ -205,6 +217,58 @@ export function registerReadApiRoutes(
     } finally {
       inflightIgdbBackfill = null;
     }
+  };
+
+  const ensureAniListMetadataBackfilled = async (): Promise<void> => {
+    if (!anilist?.configured) return;
+    if (inflightAniListBackfill) {
+      await inflightAniListBackfill;
+      return;
+    }
+
+    const now = Date.now();
+    const pending = db
+      .listAniListItemsMissingRuntime()
+      .filter(
+        (item) =>
+          now - (anilistBackfillAttemptedAt.get(item.id) ?? 0) >=
+          ANILIST_BACKFILL_RETRY_COOLDOWN_MS,
+      );
+    if (pending.length === 0) return;
+
+    inflightAniListBackfill = (async () => {
+      for (const item of pending) {
+        anilistBackfillAttemptedAt.set(item.id, now);
+      }
+      try {
+        const fetched = await anilist.getAnimeByIds(
+          pending.map((item) => item.externalId),
+        );
+        const byExternalId = new Map(
+          fetched.map((anime) => [anime.externalId, anime]),
+        );
+        for (const item of pending) {
+          const match = byExternalId.get(item.externalId);
+          if (!match?.runtimeMinutes || match.runtimeMinutes <= 0) continue;
+          db.backfillItemRuntimeAndLogs(item.id, match.runtimeMinutes);
+        }
+      } catch {
+        // Never fail a read API request if AniList backfill fails
+      }
+    })();
+
+    try {
+      await inflightAniListBackfill;
+    } finally {
+      inflightAniListBackfill = null;
+    }
+  };
+
+  const ensureReadMetadataBackfilled = async (): Promise<void> => {
+    await Promise.all([
+      ensureIgdbMetadataBackfilled(),
+      ensureAniListMetadataBackfilled(),
+    ]);
   };
 
   app.get<{ Params: { filename: string } }>(
@@ -266,7 +330,7 @@ export function registerReadApiRoutes(
     { preHandler: guards.requireRead },
     async (request, reply) => {
       const { range } = overviewQuerySchema.parse(request.query);
-      await ensureIgdbMetadataBackfilled();
+      await ensureReadMetadataBackfilled();
       const raw = db.getOverview(range, defaultTimezone);
       const payload = request.headers.authorization
         ? {
@@ -308,7 +372,7 @@ export function registerReadApiRoutes(
     { preHandler: guards.requireRead },
     async (request, reply) => {
       const query = diaryQuerySchema.parse(request.query);
-      await ensureIgdbMetadataBackfilled();
+      await ensureReadMetadataBackfilled();
       const raw = db.getDiary({
         kind: query.kind,
         tag: query.tag,
@@ -365,7 +429,7 @@ export function registerReadApiRoutes(
     "/api/v1/items/:id",
     { preHandler: guards.requireRead },
     async (request, reply) => {
-      await ensureIgdbMetadataBackfilled();
+      await ensureReadMetadataBackfilled();
       const raw = db.getItemDetail(request.params.id);
       if (!raw) {
         return reply.code(404).send({ error: "Item not found" });
@@ -389,7 +453,7 @@ export function registerReadApiRoutes(
     "/api/v1/feed.json",
     { preHandler: guards.requireRead },
     async (request, reply) => {
-      await ensureIgdbMetadataBackfilled();
+      await ensureReadMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
       const logs = db.getRecentLogsForFeed(50);
@@ -442,7 +506,7 @@ export function registerReadApiRoutes(
     "/api/v1/feed.xml",
     { preHandler: guards.requireRead },
     async (request, reply) => {
-      await ensureIgdbMetadataBackfilled();
+      await ensureReadMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
       const logs = db.getRecentLogsForFeed(50);

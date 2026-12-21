@@ -9,7 +9,12 @@ import {
 import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
 import { dateStringToTimestampMs, formatDateInTimezone } from "../dates.js";
-import { HttpError, normalizeLogMetrics } from "../log-metrics.js";
+import {
+  compareSeasonEpisode,
+  countPriorSeasonEpisodes,
+  HttpError,
+  normalizeLogMetrics,
+} from "../log-metrics.js";
 import {
   deleteLocalPosterFile,
   MAX_LOCAL_POSTER_BYTES,
@@ -85,6 +90,9 @@ export function registerLogRoutes(
         runtimeMinutes: item.runtimeMinutes,
         pageCount: item.pageCount,
         episodeCount: item.episodeCount,
+        baselineEpisodes: item.baselineEpisodes,
+        baselineSeason: item.baselineSeason,
+        baselineEpisode: item.baselineEpisode,
         metadata: item.metadata,
       }));
 
@@ -114,6 +122,9 @@ export function registerLogRoutes(
             runtimeMinutes: existingLocal.runtimeMinutes,
             pageCount: existingLocal.pageCount,
             episodeCount: existingLocal.episodeCount,
+            baselineEpisodes: existingLocal.baselineEpisodes,
+            baselineSeason: existingLocal.baselineSeason,
+            baselineEpisode: existingLocal.baselineEpisode,
             metadata: existingLocal.metadata,
           });
           continue;
@@ -312,6 +323,86 @@ export function registerLogRoutes(
               pageEnd: body.pageEnd,
               pagesRead: body.pagesRead,
             });
+
+        if (item.kind === "anime") {
+          if (
+            body.baselineBeforeStart &&
+            finalMetrics.epStart != null &&
+            finalMetrics.epStart > 1
+          ) {
+            const candidate = finalMetrics.epStart - 1;
+            const nextBaseline = Math.max(item.baselineEpisodes ?? 0, candidate);
+            db.setMediaItemBaseline(item.id, {
+              baselineEpisodes: nextBaseline,
+              baselineSeason: null,
+              baselineEpisode: null,
+            });
+          } else if (body.baselineEpisodes != null) {
+            const nextBaseline = Math.max(
+              item.baselineEpisodes ?? 0,
+              body.baselineEpisodes,
+            );
+            db.setMediaItemBaseline(item.id, {
+              baselineEpisodes: nextBaseline,
+              baselineSeason: null,
+              baselineEpisode: null,
+            });
+          }
+        } else if (item.kind === "tv") {
+          if (
+            body.baselineBeforeStart &&
+            finalMetrics.season != null &&
+            finalMetrics.epStart != null &&
+            (finalMetrics.season > 1 || finalMetrics.epStart > 1)
+          ) {
+            const targetSeason = finalMetrics.season;
+            const targetEpisode = finalMetrics.epStart - 1;
+            const shouldAdvance =
+              item.baselineSeason == null ||
+              item.baselineEpisode == null ||
+              compareSeasonEpisode(
+                targetSeason,
+                targetEpisode,
+                item.baselineSeason,
+                item.baselineEpisode,
+              ) > 0;
+            if (shouldAdvance) {
+              const priorSeasonEps = countPriorSeasonEpisodes(
+                item.metadata,
+                targetSeason,
+              );
+              const computedEpisodes =
+                priorSeasonEps != null
+                  ? priorSeasonEps + targetEpisode
+                  : (body.baselineEpisodes ?? null);
+              db.setMediaItemBaseline(item.id, {
+                baselineEpisodes: computedEpisodes,
+                baselineSeason: targetSeason,
+                baselineEpisode: targetEpisode,
+              });
+            } else if (
+              item.baselineEpisodes == null &&
+              body.baselineEpisodes != null
+            ) {
+              db.setMediaItemBaseline(item.id, {
+                baselineEpisodes: body.baselineEpisodes,
+                baselineSeason: item.baselineSeason,
+                baselineEpisode: item.baselineEpisode,
+              });
+            }
+          } else if (body.baselineEpisodes != null) {
+            const nextBaseline = Math.max(
+              item.baselineEpisodes ?? 0,
+              body.baselineEpisodes,
+            );
+            db.setMediaItemBaseline(item.id, {
+              baselineEpisodes: nextBaseline,
+              baselineSeason: item.baselineSeason,
+              baselineEpisode: item.baselineEpisode,
+            });
+          }
+        }
+
         return db.createConsumptionLog({
           itemId: item.id,
           kind: item.kind,
@@ -370,6 +461,11 @@ export function registerLogRoutes(
           existing.kind === "movie" &&
           body.progressPercent !== undefined &&
           body.durationMinutes === undefined;
+        const recalcEpisodeDuration =
+          (existing.kind === "tv" || existing.kind === "anime") &&
+          (body.epStart !== undefined || body.epEnd !== undefined) &&
+          body.durationMinutes === undefined &&
+          existing.item.runtimeMinutes != null;
         const recalcBookRange =
           existing.kind === "book" &&
           (body.pageStart !== undefined || body.pageEnd !== undefined);
@@ -379,7 +475,7 @@ export function registerLogRoutes(
           durationMinutes:
             body.durationMinutes !== undefined
               ? body.durationMinutes
-              : recalcMovieDuration
+              : recalcMovieDuration || recalcEpisodeDuration
                 ? null
                 : existing.durationMinutes,
           progressPercent:

@@ -34,6 +34,8 @@ type TmdbTvResult = {
 
 type TmdbTvDetail = TmdbTvResult & {
   status?: string;
+  episode_run_time?: number[];
+  last_episode_to_air?: { runtime?: number | null } | null;
   number_of_episodes?: number | null;
   number_of_seasons?: number | null;
   genres?: { id: number; name: string }[];
@@ -179,6 +181,16 @@ export function createTmdbProvider(options: {
     const title = show.name?.trim() || show.original_name?.trim() || "Untitled";
     const original = show.original_name?.trim() || null;
     const isFinished = show.status === "Ended" || show.status === "Canceled";
+    const runtimes = (show.episode_run_time ?? []).filter(
+      (n): n is number => typeof n === "number" && n > 0,
+    );
+    const runtimeMinutes =
+      runtimes.length > 0
+        ? Math.round(runtimes.reduce((a, b) => a + b, 0) / runtimes.length)
+        : typeof show.last_episode_to_air?.runtime === "number" &&
+            show.last_episode_to_air.runtime > 0
+          ? Math.round(show.last_episode_to_air.runtime)
+          : null;
     return {
       kind: "tv",
       provider: "tmdb",
@@ -189,7 +201,7 @@ export function createTmdbProvider(options: {
       posterUrl: show.poster_path
         ? `${TMDB_IMAGE_BASE}${show.poster_path}`
         : null,
-      runtimeMinutes: null,
+      runtimeMinutes,
       pageCount: null,
       episodeCount:
         isFinished &&

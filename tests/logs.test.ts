@@ -89,6 +89,7 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
         first_air_date: "2022-02-18",
         poster_path: "/sev.jpg",
         status: "Returning Series",
+        episode_run_time: [50],
         number_of_episodes: 19,
         seasons: [
           { season_number: 1, name: "Season 1", episode_count: 9 },
@@ -111,6 +112,7 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
                 coverImage: { large: "https://s4.anilist.co/onepiece.jpg" },
                 seasonYear: 1999,
                 episodes: null,
+                duration: 24,
                 status: "RELEASING",
                 genres: ["Action", "Adventure"],
                 studios: { nodes: [{ name: "Toei Animation" }] },
@@ -124,6 +126,7 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
                 coverImage: { large: "https://s4.anilist.co/frieren.jpg" },
                 seasonYear: 2023,
                 episodes: 28,
+                duration: 24,
                 status: "FINISHED",
                 genres: ["Adventure", "Fantasy"],
                 studios: { nodes: [{ name: "MADHOUSE" }] },
@@ -250,9 +253,11 @@ test("metadata providers: TMDB, AniList, IGDB (Twitch token cache), Open Library
   assert.equal(animeResults.length, 2);
   assert.equal(animeResults[0].title, "ONE PIECE");
   assert.equal(animeResults[0].episodeCount, null);
+  assert.equal(animeResults[0].runtimeMinutes, 24);
   assert.equal(animeResults[1].title, "Frieren: Beyond Journey's End");
   assert.equal(animeResults[1].subtitle, "Sousou no Frieren");
   assert.equal(animeResults[1].episodeCount, 28);
+  assert.equal(animeResults[1].runtimeMinutes, 24);
 
   // 3. IGDB: Twitch OAuth token cached across repeated searches
   const gameSearch1 = await app.inject({
@@ -296,6 +301,9 @@ test("consumption logging: movie partial/full %, TV & anime ranges + next-ep sug
     adminPassword: TEST_PASSWORD,
     sessionSecret: TEST_SECRET,
     timezone: "Asia/Kolkata",
+    providers: {
+      fetchImpl: async () => jsonResponse({ error: "offline test" }, 503),
+    },
     serveStatic: false,
   });
   t.after(async () => {
@@ -1350,4 +1358,447 @@ test("canonical external URLs and Read API automatic IGDB slug/url backfill", as
   });
   assert.equal(degraded2.statusCode, 200);
   assert.equal(igdbGamesRequests, 3);
+});
+
+test("AniList episode duration enrichment, Read API backfill, and PATCH recalc", async (t) => {
+  const dir = makeTempDir("scrobbl-anilist-duration-");
+  let anilistRequests = 0;
+  let failAniList = false;
+
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url === "https://graphql.anilist.co") {
+      anilistRequests += 1;
+      if (failAniList) {
+        return jsonResponse({ error: "AniList unavailable" }, 503);
+      }
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+        variables?: { ids?: number[] };
+      };
+      const ids = parsed.variables?.ids ?? [];
+      const media = [];
+      if (ids.includes(21)) {
+        media.push({
+          id: 21,
+          title: { english: "ONE PIECE", romaji: "ONE PIECE" },
+          seasonYear: 1999,
+          episodes: null,
+          duration: 24,
+          status: "RELEASING",
+        });
+      }
+      if (ids.includes(154587)) {
+        media.push({
+          id: 154587,
+          title: {
+            english: "Frieren: Beyond Journey's End",
+            romaji: "Sousou no Frieren",
+          },
+          seasonYear: 2023,
+          episodes: 28,
+          duration: 24,
+          status: "FINISHED",
+        });
+      }
+      return jsonResponse({ data: { Page: { media } } });
+    }
+    return jsonResponse({ error: `Unexpected URL: ${url}` }, 404);
+  };
+
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "UTC",
+    providers: { fetchImpl: mockFetch },
+    enableArtworkLookup: false,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const readToken = generateApiToken("read");
+  app.scrobblDb.createApiTokenRecord({
+    label: "abhi.now",
+    scope: "read",
+    tokenHash: readToken.hash,
+    tokenPrefix: readToken.prefix,
+  });
+  const readHeaders = { authorization: `Bearer ${readToken.raw}` };
+
+  // Seed legacy One Piece item with null runtimeMinutes & null-duration log
+  const legacyOnePiece = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "anilist",
+    externalId: "21",
+    title: "ONE PIECE",
+  });
+  assert.equal(legacyOnePiece.runtimeMinutes, null);
+
+  const legacyLog = app.scrobblDb.createConsumptionLog({
+    itemId: legacyOnePiece.id,
+    kind: "anime",
+    loggedAt: Date.UTC(2026, 11, 18, 12, 0, 0),
+    loggedDate: "2026-12-18",
+    durationMinutes: null,
+    progressPercent: null,
+    season: null,
+    epStart: 1010,
+    epEnd: 1016,
+    pageStart: null,
+    pageEnd: null,
+    pagesRead: null,
+    rating: null,
+    note: null,
+    tags: [],
+    source: "manual",
+  });
+  assert.equal(legacyLog.durationMinutes, null);
+
+  // First Read API request backfills runtime_minutes and existing log's duration_minutes
+  const diaryRes = await app.inject({
+    url: "/api/v1/diary?kind=anime",
+    headers: readHeaders,
+  });
+  assert.equal(diaryRes.statusCode, 200);
+  assert.equal(anilistRequests, 1);
+  const backfilledEntry = diaryRes.json().days[0].entries[0];
+  assert.equal(backfilledEntry.item.runtimeMinutes, 24);
+  assert.equal(backfilledEntry.durationMinutes, 168); // 7 * 24
+
+  // Subsequent Read API calls hit SQLite only (0 extra AniList calls)
+  const [overviewRes, itemRes] = await Promise.all([
+    app.inject({ url: "/api/v1/overview?range=all", headers: readHeaders }),
+    app.inject({
+      url: `/api/v1/items/${legacyOnePiece.id}`,
+      headers: readHeaders,
+    }),
+  ]);
+  assert.equal(anilistRequests, 1);
+  assert.equal(overviewRes.json().kpis.anime.episodes, 7);
+  assert.equal(overviewRes.json().kpis.anime.totalMinutes, 168);
+  assert.equal(itemRes.json().totals.totalMinutes, 168);
+  assert.equal(itemRes.json().logs[0].durationMinutes, 168);
+
+  // Direct POST /api/logs without runtimeMinutes enriches from AniList and populates durationMinutes
+  const frierenRes = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: {
+        kind: "anime",
+        provider: "anilist",
+        externalId: "154587",
+        title: "Frieren: Beyond Journey's End",
+      },
+      loggedDate: "2026-12-19",
+      epStart: 1,
+      epEnd: 3,
+    },
+  });
+  assert.equal(frierenRes.statusCode, 201);
+  assert.equal(anilistRequests, 2);
+  const frierenLog = frierenRes.json();
+  assert.equal(frierenLog.item.runtimeMinutes, 24);
+  assert.equal(frierenLog.durationMinutes, 72); // 3 * 24
+
+  // PATCH epEnd recalculates durationMinutes automatically
+  const patched = await app.inject({
+    method: "PATCH",
+    url: `/api/logs/${frierenLog.id}`,
+    headers: { cookie },
+    payload: { epEnd: 5 },
+  });
+  assert.equal(patched.statusCode, 200);
+  assert.equal(patched.json().durationMinutes, 120); // 5 * 24
+
+  // AniList failure during backfill does not fail Read API and obeys cooldown
+  app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "anilist",
+    externalId: "9999999",
+    title: "Unreachable Anime",
+  });
+  failAniList = true;
+
+  const degraded1 = await app.inject({
+    url: "/api/v1/diary",
+    headers: readHeaders,
+  });
+  assert.equal(degraded1.statusCode, 200);
+  assert.equal(anilistRequests, 3);
+
+  const degraded2 = await app.inject({
+    url: "/api/v1/diary",
+    headers: readHeaders,
+  });
+  assert.equal(degraded2.statusCode, 200);
+  assert.equal(anilistRequests, 3);
+});
+
+test("anime & TV episode baselining: covers prior episodes without double-counting, excludes from diary/chart/KPIs, survives resetAll, and clears cleanly", async (t) => {
+  const dir = makeTempDir("scrobbl-ep-baseline-");
+
+  const mockFetch: FetchLike = async (input) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.startsWith("https://api.themoviedb.org/3/tv/95396")) {
+      return jsonResponse({
+        id: 95396,
+        name: "Severance",
+        first_air_date: "2022-02-18",
+        poster_path: "/sev.jpg",
+        status: "Returning Series",
+        episode_run_time: [50],
+        number_of_episodes: 19,
+        seasons: [
+          { season_number: 0, name: "Specials", episode_count: 2 },
+          { season_number: 1, name: "Season 1", episode_count: 9 },
+          { season_number: 2, name: "Season 2", episode_count: 10 },
+        ],
+      });
+    }
+    return jsonResponse({ error: `Unexpected URL: ${url}` }, 404);
+  };
+
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "UTC",
+    providers: {
+      tmdbApiToken: "fake-tmdb",
+      fetchImpl: mockFetch,
+    },
+    enableArtworkLookup: false,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const readToken = generateApiToken("read");
+  app.scrobblDb.createApiTokenRecord({
+    label: "abhi.now",
+    scope: "read",
+    tokenHash: readToken.hash,
+    tokenPrefix: readToken.prefix,
+  });
+  const readHeaders = { authorization: `Bearer ${readToken.raw}` };
+
+  // --- ANIME BASELINE ---
+  // 1. Existing dated log for One Piece Ep 1010–1016 (7 eps)
+  const op1 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: {
+        kind: "anime",
+        provider: "anilist",
+        externalId: "21",
+        title: "ONE PIECE",
+        runtimeMinutes: 24,
+      },
+      loggedDate: "2026-12-18",
+      epStart: 1010,
+      epEnd: 1016,
+    },
+  });
+  assert.equal(op1.statusCode, 201);
+  const opItemId = op1.json().itemId as string;
+  assert.equal(op1.json().durationMinutes, 168);
+
+  // 2. Log Ep 1017–1019 with baselineBeforeStart = true -> covers 1..1016 (including 1010–1016)
+  const op2 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: opItemId,
+      loggedDate: "2026-12-21",
+      epStart: 1017,
+      epEnd: 1019,
+      baselineBeforeStart: true,
+    },
+  });
+  assert.equal(op2.statusCode, 201);
+  assert.equal(op2.json().item.baselineEpisodes, 1016);
+  assert.equal(op2.json().durationMinutes, 72);
+
+  // Both dated entries remain in diary (no fake baseline entry created)
+  const animeDiary = await app.inject({
+    url: "/api/v1/diary?kind=anime",
+    headers: readHeaders,
+  });
+  assert.equal(animeDiary.statusCode, 200);
+  assert.equal(animeDiary.json().totalCount, 2);
+
+  // Overview KPIs and dailyActivity stay logged-only (same pattern as Steam)
+  const ovRes = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: readHeaders,
+  });
+  const ov = ovRes.json();
+  assert.equal(ov.kpis.anime.episodes, 10);
+  assert.equal(ov.kpis.anime.logCount, 2);
+  assert.equal(ov.kpis.anime.totalMinutes, 240);
+  const dec18 = ov.dailyActivity.find((d: { date: string }) => d.date === "2026-12-18");
+  const dec21 = ov.dailyActivity.find((d: { date: string }) => d.date === "2026-12-21");
+  assert.equal(dec18.anime, 168);
+  assert.equal(dec21.anime, 72);
+
+  // Item detail shows logged totals + non-overlapping lifetime (1019 eps, NOT 1026)
+  const opDetail1 = (
+    await app.inject({ url: `/api/v1/items/${opItemId}`, headers: readHeaders })
+  ).json();
+  assert.equal(opDetail1.totals.totalEpisodes, 10);
+  assert.equal(opDetail1.totals.totalMinutes, 240);
+  assert.deepEqual(opDetail1.episodeLifetime, {
+    baselineEpisodes: 1016,
+    baselineSeason: null,
+    baselineEpisode: null,
+    totalEpisodes: 1019,
+    estimatedMinutes: 1019 * 24,
+  });
+
+  // Logging a rewatch of Ep 1–3 increases logged count, does NOT double-count lifetime
+  const opRewatch = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: opItemId,
+      loggedDate: "2026-12-21",
+      epStart: 1,
+      epEnd: 3,
+      tags: ["rewatch"],
+    },
+  });
+  assert.equal(opRewatch.statusCode, 201);
+
+  const opDetail2 = (
+    await app.inject({ url: `/api/v1/items/${opItemId}`, headers: readHeaders })
+  ).json();
+  assert.equal(opDetail2.totals.totalEpisodes, 13);
+  assert.equal(opDetail2.episodeLifetime.totalEpisodes, 1019);
+
+  // resetAll metadata overrides must NOT erase watch baseline
+  const resetRes = await app.inject({
+    method: "PATCH",
+    url: `/api/items/${opItemId}`,
+    headers: { cookie },
+    payload: { resetAll: true },
+  });
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(resetRes.json().baselineEpisodes, 1016);
+
+  // Explicitly clearing baseline removes episodeLifetime
+  const clearRes = await app.inject({
+    method: "PATCH",
+    url: `/api/items/${opItemId}`,
+    headers: { cookie },
+    payload: { baselineEpisodes: null },
+  });
+  assert.equal(clearRes.statusCode, 200);
+  assert.equal(clearRes.json().baselineEpisodes, null);
+  const opDetailCleared = (
+    await app.inject({ url: `/api/v1/items/${opItemId}`, headers: readHeaders })
+  ).json();
+  assert.equal(opDetailCleared.episodeLifetime, null);
+
+  // Suggestion respects baseline when item has no logs yet
+  const freshAnime = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "manual",
+    title: "Detective Conan",
+  });
+  app.scrobblDb.setMediaItemBaseline(freshAnime.id, {
+    baselineEpisodes: 500,
+    baselineSeason: null,
+    baselineEpisode: null,
+  });
+  const freshSuggest = (
+    await app.inject({
+      url: `/api/items/${freshAnime.id}/suggest`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.equal(freshSuggest.baselineEpisodes, 500);
+  assert.equal(freshSuggest.suggestion.epStart, 501);
+
+  // --- TV BASELINE (with TMDB seasons + runtime enrichment) ---
+  // Log S01 E08–E09 first (2 eps)
+  const tv1 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: {
+        kind: "tv",
+        provider: "tmdb",
+        externalId: "95396",
+        title: "Severance",
+      },
+      loggedDate: "2026-12-16",
+      season: 1,
+      epStart: 8,
+      epEnd: 9,
+    },
+  });
+  assert.equal(tv1.statusCode, 201);
+  const tvItemId = tv1.json().itemId as string;
+  assert.equal(tv1.json().item.runtimeMinutes, 50);
+  assert.equal(tv1.json().durationMinutes, 100); // 2 * 50
+
+  // Log S02 E04–E07 with baselineBeforeStart = true -> S1 (9 eps) + S2 E1–E3 (3 eps) = 12 baselined
+  const tv2 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: tvItemId,
+      loggedDate: "2026-12-21",
+      season: 2,
+      epStart: 4,
+      epEnd: 7,
+      baselineBeforeStart: true,
+    },
+  });
+  assert.equal(tv2.statusCode, 201);
+  assert.equal(tv2.json().durationMinutes, 200); // 4 * 50
+  assert.equal(tv2.json().item.baselineSeason, 2);
+  assert.equal(tv2.json().item.baselineEpisode, 3);
+  assert.equal(tv2.json().item.baselineEpisodes, 12);
+
+  const tvDetail = (
+    await app.inject({ url: `/api/v1/items/${tvItemId}`, headers: readHeaders })
+  ).json();
+  assert.equal(tvDetail.totals.totalEpisodes, 6); // 2 + 4 logged
+  assert.equal(tvDetail.totals.totalMinutes, 300);
+  // Lifetime: 12 baselined (covering S01 E08–E09) + 4 logged in S02 E04–E07 = 16 eps (800 min)
+  assert.deepEqual(tvDetail.episodeLifetime, {
+    baselineEpisodes: 12,
+    baselineSeason: 2,
+    baselineEpisode: 3,
+    totalEpisodes: 16,
+    estimatedMinutes: 800,
+  });
+
+  // Clearing TV baseline via baselineEpisodes: null clears season/episode too
+  const clearTv = await app.inject({
+    method: "PATCH",
+    url: `/api/items/${tvItemId}`,
+    headers: { cookie },
+    payload: { baselineEpisodes: null },
+  });
+  assert.equal(clearTv.statusCode, 200);
+  assert.equal(clearTv.json().baselineEpisodes, null);
+  assert.equal(clearTv.json().baselineSeason, null);
+  assert.equal(clearTv.json().baselineEpisode, null);
 });

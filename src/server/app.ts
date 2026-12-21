@@ -225,6 +225,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       db,
       guards,
       igdb: providers.igdb,
+      anilist: providers.anilist,
       defaultTimezone,
       publicOrigin: options.publicOrigin,
       postersDir,

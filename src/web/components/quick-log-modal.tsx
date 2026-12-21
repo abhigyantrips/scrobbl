@@ -44,6 +44,10 @@ type SelectedTarget =
       posterUrl: string | null;
       runtimeMinutes: number | null;
       pageCount: number | null;
+      baselineEpisodes: number | null;
+      baselineSeason: number | null;
+      baselineEpisode: number | null;
+      metadata: Record<string, unknown> | null;
     }
   | {
       mode: "provider";
@@ -74,6 +78,41 @@ const GAME_QUICK_CHIPS = [
   { label: "3h", minutes: 180 },
 ];
 
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function getKnownPriorSeasonEpisodes(
+  metadata: Record<string, unknown> | null | undefined,
+  beforeSeason: number,
+): number | null {
+  if (beforeSeason <= 1) return 0;
+  const rawSeasons = metadata?.seasons;
+  if (!Array.isArray(rawSeasons)) return null;
+  const map = new Map<number, number>();
+  for (const entry of rawSeasons) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    if (
+      typeof rec.seasonNumber === "number" &&
+      Number.isInteger(rec.seasonNumber) &&
+      rec.seasonNumber >= 1 &&
+      typeof rec.episodeCount === "number" &&
+      Number.isInteger(rec.episodeCount) &&
+      rec.episodeCount > 0
+    ) {
+      map.set(rec.seasonNumber, rec.episodeCount);
+    }
+  }
+  let total = 0;
+  for (let s = 1; s < beforeSeason; s += 1) {
+    const count = map.get(s);
+    if (count == null) return null;
+    total += count;
+  }
+  return total;
+}
+
 function mediaItemToTarget(item: MediaItem): SelectedTarget {
   return {
     mode: "existing",
@@ -85,6 +124,10 @@ function mediaItemToTarget(item: MediaItem): SelectedTarget {
     posterUrl: item.posterUrl,
     runtimeMinutes: item.runtimeMinutes,
     pageCount: item.pageCount,
+    baselineEpisodes: item.baselineEpisodes,
+    baselineSeason: item.baselineSeason,
+    baselineEpisode: item.baselineEpisode,
+    metadata: item.metadata,
   };
 }
 
@@ -110,6 +153,8 @@ export function QuickLogModal() {
   const [season, setSeason] = useState("1");
   const [epStart, setEpStart] = useState("1");
   const [epEnd, setEpEnd] = useState("1");
+  const [baselineBeforeStart, setBaselineBeforeStart] = useState(false);
+  const [manualBaselineEpisodes, setManualBaselineEpisodes] = useState("");
 
   // Game state
   const [gameHours, setGameHours] = useState("1");
@@ -209,6 +254,8 @@ export function QuickLogModal() {
     setSeason("1");
     setEpStart("1");
     setEpEnd("1");
+    setBaselineBeforeStart(false);
+    setManualBaselineEpisodes("");
     setGameHours("1");
     setGameMins("0");
     setBookMode("range");
@@ -335,6 +382,84 @@ export function QuickLogModal() {
     return { read, pct };
   }, [pageStart, pageEnd, pageCount]);
 
+  const baselinePrompt = useMemo(() => {
+    if (isEditing || !selected) return null;
+    const activeKind =
+      selected.mode === "provider" ? selected.candidate.kind : selected.kind;
+    if (activeKind !== "anime" && activeKind !== "tv") return null;
+
+    const start = Number.parseInt(epStart, 10);
+    if (!Number.isFinite(start) || start < 1) return null;
+
+    const existingBaselineEpisodes =
+      suggestionQuery.data?.baselineEpisodes ??
+      (selected.mode === "existing" ? selected.baselineEpisodes : null);
+    const existingBaselineSeason =
+      suggestionQuery.data?.baselineSeason ??
+      (selected.mode === "existing" ? selected.baselineSeason : null);
+
+    if (activeKind === "anime") {
+      if (start <= 1) return null;
+      const suggestedNext = suggestionQuery.data?.suggestion.epStart ?? null;
+      const hasBaseline = existingBaselineEpisodes != null;
+      const jumpedAhead = suggestedNext != null && start > suggestedNext;
+      if (hasBaseline && !jumpedAhead) return null;
+
+      const priorEnd = start - 1;
+      return {
+        label:
+          priorEnd === 1
+            ? "I've already watched episode 1 before"
+            : `I've already watched episodes 1–${priorEnd.toLocaleString()} before`,
+        needsManualCount: false,
+      };
+    }
+
+    // TV
+    const s = Number.parseInt(season, 10);
+    if (!Number.isFinite(s) || s < 1) return null;
+    if (s === 1 && start <= 1) return null;
+
+    const hasBaseline =
+      existingBaselineSeason != null || existingBaselineEpisodes != null;
+    const sugSeason = suggestionQuery.data?.suggestion.season ?? null;
+    const sugEp = suggestionQuery.data?.suggestion.epStart ?? null;
+    const jumpedAhead =
+      sugSeason != null &&
+      sugEp != null &&
+      (s > sugSeason || (s === sugSeason && start > sugEp));
+    if (hasBaseline && !jumpedAhead) return null;
+
+    const metadata =
+      selected.mode === "existing"
+        ? selected.metadata
+        : selected.mode === "provider"
+          ? selected.candidate.metadata
+          : null;
+    const priorSeasonEps = getKnownPriorSeasonEpisodes(metadata, s);
+    const knownTotal =
+      priorSeasonEps != null ? priorSeasonEps + (start - 1) : null;
+
+    const label =
+      s === 1
+        ? start === 2
+          ? "I've already watched S01 E01 before"
+          : `I've already watched S01 E01–E${pad2(start - 1)} before (${start - 1} eps)`
+        : knownTotal != null
+          ? `I've already watched everything before S${pad2(s)} E${pad2(start)} (${knownTotal.toLocaleString()} eps)`
+          : `I've already watched everything before S${pad2(s)} E${pad2(start)}`;
+
+    const willEnrichFromTmdb =
+      selected.mode === "provider" && selected.candidate.provider === "tmdb";
+    const needsManualCount =
+      s > 1 && priorSeasonEps == null && !willEnrichFromTmdb;
+
+    return {
+      label,
+      needsManualCount,
+    };
+  }, [isEditing, selected, epStart, season, suggestionQuery.data]);
+
   const tagSuggestions = useMemo(() => {
     const existing = tagsQuery.data?.availableTags ?? [];
     return Array.from(new Set([...existing, ...DEFAULT_TAG_SUGGESTIONS])).filter(
@@ -353,6 +478,8 @@ export function QuickLogModal() {
   };
 
   const handleSelectSearchResult = (item: SearchResultItem) => {
+    setBaselineBeforeStart(false);
+    setManualBaselineEpisodes("");
     if (item.source === "local" && item.itemId) {
       setSelected({
         mode: "existing",
@@ -364,6 +491,10 @@ export function QuickLogModal() {
         posterUrl: item.posterUrl,
         runtimeMinutes: item.runtimeMinutes,
         pageCount: item.pageCount,
+        baselineEpisodes: item.baselineEpisodes ?? null,
+        baselineSeason: item.baselineSeason ?? null,
+        baselineEpisode: item.baselineEpisode ?? null,
+        metadata: item.metadata,
       });
     } else {
       setSelected({ mode: "provider", candidate: item });
@@ -371,6 +502,8 @@ export function QuickLogModal() {
   };
 
   const handleStartManual = () => {
+    setBaselineBeforeStart(false);
+    setManualBaselineEpisodes("");
     setSelected({
       mode: "manual",
       kind,
@@ -488,6 +621,15 @@ export function QuickLogModal() {
       payload.season = Number.isFinite(s) && s >= 0 ? s : 1;
       payload.epStart = start;
       payload.epEnd = end;
+      if (!isEditing && baselinePrompt && baselineBeforeStart) {
+        payload.baselineBeforeStart = true;
+        if (baselinePrompt.needsManualCount && manualBaselineEpisodes.trim()) {
+          const manualCount = Number.parseInt(manualBaselineEpisodes, 10);
+          if (Number.isFinite(manualCount) && manualCount >= 1) {
+            payload.baselineEpisodes = manualCount;
+          }
+        }
+      }
     } else if (activeKind === "anime") {
       const start = Number.parseInt(epStart, 10);
       const end = epEnd.trim() ? Number.parseInt(epEnd, 10) : start;
@@ -501,6 +643,9 @@ export function QuickLogModal() {
       }
       payload.epStart = start;
       payload.epEnd = end;
+      if (!isEditing && baselinePrompt && baselineBeforeStart) {
+        payload.baselineBeforeStart = true;
+      }
     } else if (activeKind === "game") {
       const total =
         (Number.parseInt(gameHours || "0", 10) || 0) * 60 +
@@ -565,6 +710,8 @@ export function QuickLogModal() {
                       setSelected(null);
                       setSearchQuery("");
                       setDebouncedQuery("");
+                      setBaselineBeforeStart(false);
+                      setManualBaselineEpisodes("");
                     }}
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
@@ -712,10 +859,14 @@ export function QuickLogModal() {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {selected.kind === "movie" ? (
+                {selected.kind === "movie" ||
+                selected.kind === "anime" ||
+                selected.kind === "tv" ? (
                   <div>
                     <label className="text-xs text-muted-foreground">
-                      Runtime (minutes, optional)
+                      {selected.kind === "movie"
+                        ? "Runtime (minutes, optional)"
+                        : "Min / episode (optional)"}
                     </label>
                     <Input
                       type="number"
@@ -727,7 +878,13 @@ export function QuickLogModal() {
                           runtimeMinutes: e.target.value,
                         })
                       }
-                      placeholder="120"
+                      placeholder={
+                        selected.kind === "anime"
+                          ? "24"
+                          : selected.kind === "tv"
+                            ? "45"
+                            : "120"
+                      }
                     />
                   </div>
                 ) : null}
@@ -749,7 +906,10 @@ export function QuickLogModal() {
                 ) : null}
                 <div
                   className={
-                    selected.kind === "movie" || selected.kind === "book"
+                    selected.kind === "movie" ||
+                    selected.kind === "anime" ||
+                    selected.kind === "tv" ||
+                    selected.kind === "book"
                       ? ""
                       : "sm:col-span-2"
                   }
@@ -809,7 +969,11 @@ export function QuickLogModal() {
                           : selected.candidate.year
                       }`
                     : ""}
-                  {runtimeMinutes ? ` · ${runtimeMinutes}m` : ""}
+                  {runtimeMinutes
+                    ? kind === "anime" || kind === "tv"
+                      ? ` · ${runtimeMinutes}m/ep`
+                      : ` · ${runtimeMinutes}m`
+                    : ""}
                   {pageCount ? ` · ${pageCount} pages` : ""}
                 </p>
               </div>
@@ -918,83 +1082,153 @@ export function QuickLogModal() {
               ) : null}
 
               {kind === "tv" ? (
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-xs text-muted-foreground">
-                      Season
-                    </label>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={season}
-                      onChange={(e) => setSeason(e.target.value)}
-                    />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-xs text-muted-foreground">
+                        Season
+                      </label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={season}
+                        onChange={(e) => setSeason(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">
+                        Ep from
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={epStart}
+                        onChange={(e) => {
+                          setEpStart(e.target.value);
+                          if (
+                            !epEnd ||
+                            Number(epEnd) < Number(e.target.value)
+                          ) {
+                            setEpEnd(e.target.value);
+                          }
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">
+                        Ep to
+                      </label>
+                      <Input
+                        type="number"
+                        min={Number(epStart) || 1}
+                        value={epEnd}
+                        onChange={(e) => setEpEnd(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground">
-                      Ep from
-                    </label>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={epStart}
-                      onChange={(e) => {
-                        setEpStart(e.target.value);
-                        if (
-                          !epEnd ||
-                          Number(epEnd) < Number(e.target.value)
-                        ) {
-                          setEpEnd(e.target.value);
-                        }
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground">
-                      Ep to
-                    </label>
-                    <Input
-                      type="number"
-                      min={Number(epStart) || 1}
-                      value={epEnd}
-                      onChange={(e) => setEpEnd(e.target.value)}
-                    />
-                  </div>
+
+                  {baselinePrompt ? (
+                    <div className="rounded-lg border bg-muted/30 px-3 py-2.5 space-y-2">
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={baselineBeforeStart}
+                          onChange={(e) =>
+                            setBaselineBeforeStart(e.target.checked)
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                        />
+                        <span className="space-y-0.5">
+                          <span className="block text-xs font-medium text-foreground">
+                            {baselinePrompt.label}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            Saved as your lifetime baseline — won&apos;t add fake
+                            entries to today&apos;s diary or activity chart.
+                          </span>
+                        </span>
+                      </label>
+                      {baselineBeforeStart &&
+                      baselinePrompt.needsManualCount ? (
+                        <div className="pl-6">
+                          <label className="text-[11px] text-muted-foreground">
+                            Prior episodes count (optional)
+                          </label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={manualBaselineEpisodes}
+                            onChange={(e) =>
+                              setManualBaselineEpisodes(e.target.value)
+                            }
+                            placeholder="e.g. 12"
+                            className="h-8 text-xs mt-0.5"
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
               {kind === "anime" ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-muted-foreground">
-                      Ep from
-                    </label>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={epStart}
-                      onChange={(e) => {
-                        setEpStart(e.target.value);
-                        if (
-                          !epEnd ||
-                          Number(epEnd) < Number(e.target.value)
-                        ) {
-                          setEpEnd(e.target.value);
-                        }
-                      }}
-                    />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-muted-foreground">
+                        Ep from
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={epStart}
+                        onChange={(e) => {
+                          setEpStart(e.target.value);
+                          if (
+                            !epEnd ||
+                            Number(epEnd) < Number(e.target.value)
+                          ) {
+                            setEpEnd(e.target.value);
+                          }
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">
+                        Ep to
+                      </label>
+                      <Input
+                        type="number"
+                        min={Number(epStart) || 1}
+                        value={epEnd}
+                        onChange={(e) => setEpEnd(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground">
-                      Ep to
-                    </label>
-                    <Input
-                      type="number"
-                      min={Number(epStart) || 1}
-                      value={epEnd}
-                      onChange={(e) => setEpEnd(e.target.value)}
-                    />
-                  </div>
+
+                  {baselinePrompt ? (
+                    <div className="rounded-lg border bg-muted/30 px-3 py-2.5">
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={baselineBeforeStart}
+                          onChange={(e) =>
+                            setBaselineBeforeStart(e.target.checked)
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                        />
+                        <span className="space-y-0.5">
+                          <span className="block text-xs font-medium text-foreground">
+                            {baselinePrompt.label}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            Saved as your lifetime baseline — won&apos;t add fake
+                            entries to today&apos;s diary or activity chart.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

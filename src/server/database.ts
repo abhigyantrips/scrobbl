@@ -45,6 +45,11 @@ import {
   listDateStringsBetween,
   resolveTimezone,
 } from "./dates.js";
+import {
+  compareSeasonEpisode,
+  computeEpisodeLifetime,
+  resolveEffectiveLogDuration,
+} from "./log-metrics.js";
 import { localPosterUrl } from "./posters.js";
 import * as schema from "./schema.js";
 import {
@@ -228,6 +233,9 @@ function resolveMediaItem(base: {
   runtimeMinutes: number | null;
   pageCount: number | null;
   episodeCount: number | null;
+  baselineEpisodes: number | null;
+  baselineSeason: number | null;
+  baselineEpisode: number | null;
   metadataJson: string | null;
   overridesJson: string | null;
   createdAt: number;
@@ -276,6 +284,9 @@ function resolveMediaItem(base: {
       overrides && "episodeCount" in overrides
         ? (overrides.episodeCount ?? null)
         : base.episodeCount,
+    baselineEpisodes: base.baselineEpisodes,
+    baselineSeason: base.baselineSeason,
+    baselineEpisode: base.baselineEpisode,
     externalUrl: resolveCanonicalExternalUrl({
       kind: base.kind,
       provider: base.provider,
@@ -351,6 +362,9 @@ type RawJoinedLogRow = {
   item_runtime_minutes: number | null;
   item_page_count: number | null;
   item_episode_count: number | null;
+  item_baseline_episodes: number | null;
+  item_baseline_season: number | null;
+  item_baseline_episode: number | null;
   item_metadata_json: string | null;
   item_overrides_json: string | null;
   item_created_at: number;
@@ -390,6 +404,9 @@ const JOINED_LOG_SELECT = `
     i.runtime_minutes AS item_runtime_minutes,
     i.page_count AS item_page_count,
     i.episode_count AS item_episode_count,
+    i.baseline_episodes AS item_baseline_episodes,
+    i.baseline_season AS item_baseline_season,
+    i.baseline_episode AS item_baseline_episode,
     i.metadata_json AS item_metadata_json,
     i.overrides_json AS item_overrides_json,
     i.created_at AS item_created_at,
@@ -399,13 +416,43 @@ const JOINED_LOG_SELECT = `
 `;
 
 function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
+  const item = resolveMediaItem({
+    id: row.item_id,
+    kind: row.item_kind,
+    provider: row.item_provider,
+    externalId: row.item_external_id,
+    title: row.item_title,
+    subtitle: row.item_subtitle,
+    year: row.item_year,
+    posterUrl: row.item_poster_url,
+    localPoster: row.item_local_poster,
+    runtimeMinutes: row.item_runtime_minutes,
+    pageCount: row.item_page_count,
+    episodeCount: row.item_episode_count,
+    baselineEpisodes: row.item_baseline_episodes,
+    baselineSeason: row.item_baseline_season,
+    baselineEpisode: row.item_baseline_episode,
+    metadataJson: row.item_metadata_json,
+    overridesJson: row.item_overrides_json,
+    createdAt: row.item_created_at,
+    updatedAt: row.item_updated_at,
+  });
+
   return {
     id: row.log_id,
     itemId: row.log_item_id,
     kind: row.log_kind,
     loggedAt: row.log_logged_at,
     loggedDate: row.log_logged_date,
-    durationMinutes: row.log_duration_minutes,
+    durationMinutes: resolveEffectiveLogDuration(
+      {
+        kind: row.log_kind,
+        durationMinutes: row.log_duration_minutes,
+        epStart: row.log_ep_start,
+        epEnd: row.log_ep_end,
+      },
+      item,
+    ),
     progressPercent: row.log_progress_percent,
     season: row.log_season,
     epStart: row.log_ep_start,
@@ -419,24 +466,7 @@ function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
     source: row.log_source,
     createdAt: row.log_created_at,
     updatedAt: row.log_updated_at,
-    item: resolveMediaItem({
-      id: row.item_id,
-      kind: row.item_kind,
-      provider: row.item_provider,
-      externalId: row.item_external_id,
-      title: row.item_title,
-      subtitle: row.item_subtitle,
-      year: row.item_year,
-      posterUrl: row.item_poster_url,
-      localPoster: row.item_local_poster,
-      runtimeMinutes: row.item_runtime_minutes,
-      pageCount: row.item_page_count,
-      episodeCount: row.item_episode_count,
-      metadataJson: row.item_metadata_json,
-      overridesJson: row.item_overrides_json,
-      createdAt: row.item_created_at,
-      updatedAt: row.item_updated_at,
-    }),
+    item,
   };
 }
 
@@ -494,6 +524,9 @@ export type UpdateMediaItemPatch = {
   runtimeMinutes?: number | null;
   pageCount?: number | null;
   episodeCount?: number | null;
+  baselineEpisodes?: number | null;
+  baselineSeason?: number | null;
+  baselineEpisode?: number | null;
   metadata?: Record<string, unknown> | null;
   resetFields?: OverrideResetField[];
   resetAll?: boolean;
@@ -780,6 +813,9 @@ export class ScrobblDatabase {
       runtime_minutes: number | null;
       page_count: number | null;
       episode_count: number | null;
+      baseline_episodes: number | null;
+      baseline_season: number | null;
+      baseline_episode: number | null;
       metadata_json: string | null;
       overrides_json: string | null;
       created_at: number;
@@ -800,6 +836,9 @@ export class ScrobblDatabase {
         runtimeMinutes: row.runtime_minutes,
         pageCount: row.page_count,
         episodeCount: row.episode_count,
+        baselineEpisodes: row.baseline_episodes,
+        baselineSeason: row.baseline_season,
+        baselineEpisode: row.baseline_episode,
         metadataJson: row.metadata_json,
         overridesJson: row.overrides_json,
         createdAt: row.created_at,
@@ -868,6 +907,9 @@ export class ScrobblDatabase {
       runtimeMinutes: input.runtimeMinutes ?? null,
       pageCount: input.pageCount ?? null,
       episodeCount: input.episodeCount ?? null,
+      baselineEpisodes: null,
+      baselineSeason: null,
+      baselineEpisode: null,
       metadataJson: input.metadata ? JSON.stringify(input.metadata) : null,
       overridesJson: null,
       createdAt: now,
@@ -966,8 +1008,30 @@ export class ScrobblDatabase {
         ? prevLocalPoster
         : null;
 
+    const nextBaselineEpisodes =
+      patch.baselineEpisodes !== undefined
+        ? patch.baselineEpisodes
+        : existing.baselineEpisodes;
+    const clearingBaseline =
+      patch.baselineEpisodes === null &&
+      patch.baselineSeason === undefined &&
+      patch.baselineEpisode === undefined;
+    const nextBaselineSeason = clearingBaseline
+      ? null
+      : patch.baselineSeason !== undefined
+        ? patch.baselineSeason
+        : existing.baselineSeason;
+    const nextBaselineEpisode = clearingBaseline
+      ? null
+      : patch.baselineEpisode !== undefined
+        ? patch.baselineEpisode
+        : existing.baselineEpisode;
+
     const next = {
       localPoster: nextLocalPoster,
+      baselineEpisodes: nextBaselineEpisodes,
+      baselineSeason: nextBaselineSeason,
+      baselineEpisode: nextBaselineEpisode,
       metadataJson:
         patch.metadata !== undefined
           ? patch.metadata
@@ -996,6 +1060,104 @@ export class ScrobblDatabase {
     now = Date.now(),
   ): MediaItem | null {
     return this.applyMediaItemOverrides(id, patch, now)?.item ?? null;
+  }
+
+  setMediaItemBaseline(
+    id: string,
+    baseline: {
+      baselineEpisodes: number | null;
+      baselineSeason: number | null;
+      baselineEpisode: number | null;
+    },
+    now = Date.now(),
+  ): MediaItem | null {
+    const existing = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(eq(schema.mediaItems.id, id))
+      .get();
+    if (!existing) return null;
+
+    const next = {
+      baselineEpisodes: baseline.baselineEpisodes,
+      baselineSeason: baseline.baselineSeason,
+      baselineEpisode: baseline.baselineEpisode,
+      updatedAt: now,
+    };
+    this.db
+      .update(schema.mediaItems)
+      .set(next)
+      .where(eq(schema.mediaItems.id, id))
+      .run();
+    return mapMediaItemRow({ ...existing, ...next });
+  }
+
+  listAniListItemsMissingRuntime(): Array<{ id: string; externalId: string }> {
+    const rows = this.sqlite
+      .prepare(
+        `
+        SELECT id, external_id
+        FROM media_items
+        WHERE provider = 'anilist' AND kind = 'anime' AND runtime_minutes IS NULL
+        `,
+      )
+      .all() as { id: string; external_id: string }[];
+
+    return rows
+      .filter((row) => /^\d+$/.test(row.external_id))
+      .map((row) => ({ id: row.id, externalId: row.external_id }));
+  }
+
+  backfillItemRuntimeAndLogs(
+    id: string,
+    runtimeMinutes: number,
+    now = Date.now(),
+  ): MediaItem | null {
+    if (!Number.isFinite(runtimeMinutes) || runtimeMinutes <= 0) return null;
+    const rounded = Math.round(runtimeMinutes);
+
+    return this.sqlite.transaction(() => {
+      const existing = this.db
+        .select()
+        .from(schema.mediaItems)
+        .where(eq(schema.mediaItems.id, id))
+        .get();
+      if (!existing) return null;
+
+      const nextRuntime = existing.runtimeMinutes ?? rounded;
+      if (existing.runtimeMinutes == null) {
+        this.db
+          .update(schema.mediaItems)
+          .set({ runtimeMinutes: nextRuntime, updatedAt: now })
+          .where(eq(schema.mediaItems.id, id))
+          .run();
+      }
+
+      const resolved = mapMediaItemRow({
+        ...existing,
+        runtimeMinutes: nextRuntime,
+        updatedAt: existing.runtimeMinutes == null ? now : existing.updatedAt,
+      });
+
+      const effectivePerEp = resolved.runtimeMinutes;
+      if (effectivePerEp != null && effectivePerEp > 0) {
+        this.sqlite
+          .prepare(
+            `
+            UPDATE consumption_logs
+            SET duration_minutes = (COALESCE(ep_end, ep_start) - ep_start + 1) * ?,
+                updated_at = ?
+            WHERE item_id = ?
+              AND kind IN ('anime', 'tv')
+              AND duration_minutes IS NULL
+              AND ep_start IS NOT NULL
+            `,
+          )
+          .run(effectivePerEp, now, id);
+      }
+
+      return resolved;
+    })();
   }
 
   listIgdbItemsMissingUrl(): Array<{ id: string; externalId: string }> {
@@ -1251,6 +1413,9 @@ export class ScrobblDatabase {
       kind: item.kind,
       lastLoggedAt: latest?.logged_at ?? null,
       lastLoggedDate: latest?.logged_date ?? null,
+      baselineEpisodes: item.baselineEpisodes,
+      baselineSeason: item.baselineSeason,
+      baselineEpisode: item.baselineEpisode,
       suggestion: {},
     };
 
@@ -1262,8 +1427,22 @@ export class ScrobblDatabase {
         };
         break;
       case "tv": {
-        const lastSeason = latest?.season ?? 1;
-        const lastEp = latest?.ep_end ?? latest?.ep_start ?? 0;
+        let lastSeason = latest?.season ?? 1;
+        let lastEp = latest?.ep_end ?? latest?.ep_start ?? 0;
+        if (item.baselineSeason != null && item.baselineEpisode != null) {
+          if (
+            !latest ||
+            compareSeasonEpisode(
+              item.baselineSeason,
+              item.baselineEpisode,
+              lastSeason,
+              lastEp,
+            ) > 0
+          ) {
+            lastSeason = item.baselineSeason;
+            lastEp = item.baselineEpisode;
+          }
+        }
         const nextEp = lastEp + 1;
         base.suggestion = {
           season: lastSeason,
@@ -1273,7 +1452,10 @@ export class ScrobblDatabase {
         break;
       }
       case "anime": {
-        const lastEp = latest?.ep_end ?? latest?.ep_start ?? 0;
+        const lastEp = Math.max(
+          latest?.ep_end ?? latest?.ep_start ?? 0,
+          item.baselineEpisodes ?? 0,
+        );
         const nextEp = lastEp + 1;
         base.suggestion = {
           season: latest?.season ?? null,
@@ -1409,27 +1591,35 @@ export class ScrobblDatabase {
     const todayDate = formatDateInTimezone(now, profile.timezone);
     const nowPlaying = this.getNowPlaying(now);
 
-    const logDateFilter = startDate ? "WHERE logged_date >= ?" : "";
+    const logDateFilter = startDate ? "WHERE l.logged_date >= ?" : "";
     const logDateParams = startDate ? [startDate] : [];
 
     const kpiRows = this.sqlite
       .prepare(
         `
         SELECT
-          kind,
+          l.kind AS kind,
           COUNT(*) AS log_count,
-          COALESCE(SUM(duration_minutes), 0) AS total_minutes,
           COALESCE(SUM(
             CASE
-              WHEN ep_start IS NOT NULL AND ep_end IS NOT NULL THEN (ep_end - ep_start + 1)
-              WHEN ep_start IS NOT NULL THEN 1
+              WHEN l.duration_minutes IS NOT NULL THEN l.duration_minutes
+              WHEN l.kind IN ('tv', 'anime') AND l.ep_start IS NOT NULL AND COALESCE(json_extract(i.overrides_json, '$.runtimeMinutes'), i.runtime_minutes) IS NOT NULL THEN
+                (COALESCE(l.ep_end, l.ep_start) - l.ep_start + 1) * COALESCE(json_extract(i.overrides_json, '$.runtimeMinutes'), i.runtime_minutes)
+              ELSE 0
+            END
+          ), 0) AS total_minutes,
+          COALESCE(SUM(
+            CASE
+              WHEN l.ep_start IS NOT NULL AND l.ep_end IS NOT NULL THEN (l.ep_end - l.ep_start + 1)
+              WHEN l.ep_start IS NOT NULL THEN 1
               ELSE 0
             END
           ), 0) AS total_episodes,
-          COALESCE(SUM(pages_read), 0) AS total_pages
-        FROM consumption_logs
+          COALESCE(SUM(l.pages_read), 0) AS total_pages
+        FROM consumption_logs l
+        LEFT JOIN media_items i ON i.id = l.item_id
         ${logDateFilter}
-        GROUP BY kind
+        GROUP BY l.kind
         `,
       )
       .all(...logDateParams) as {
@@ -1456,8 +1646,8 @@ export class ScrobblDatabase {
 
     const kpis: OverviewKpis = {
       movies: { count: 0, totalMinutes: 0 },
-      tv: { episodes: 0, logCount: 0 },
-      anime: { episodes: 0, logCount: 0 },
+      tv: { episodes: 0, logCount: 0, totalMinutes: 0 },
+      anime: { episodes: 0, logCount: 0, totalMinutes: 0 },
       games: { totalMinutes: 0, sessions: 0 },
       books: { pagesRead: 0, logCount: 0 },
       music: {
@@ -1479,12 +1669,14 @@ export class ScrobblDatabase {
           kpis.tv = {
             episodes: row.total_episodes,
             logCount: row.log_count,
+            totalMinutes: row.total_minutes,
           };
           break;
         case "anime":
           kpis.anime = {
             episodes: row.total_episodes,
             logCount: row.log_count,
+            totalMinutes: row.total_minutes,
           };
           break;
         case "game":
@@ -1672,6 +1864,9 @@ export class ScrobblDatabase {
       runtime_minutes: number | null;
       page_count: number | null;
       episode_count: number | null;
+      baseline_episodes: number | null;
+      baseline_season: number | null;
+      baseline_episode: number | null;
       metadata_json: string | null;
       overrides_json: string | null;
       created_at: number;
@@ -1695,6 +1890,9 @@ export class ScrobblDatabase {
         runtimeMinutes: row.runtime_minutes,
         pageCount: row.page_count,
         episodeCount: row.episode_count,
+        baselineEpisodes: row.baseline_episodes,
+        baselineSeason: row.baseline_season,
+        baselineEpisode: row.baseline_episode,
         metadataJson: row.metadata_json,
         overridesJson: row.overrides_json,
         createdAt: row.created_at,
@@ -1982,7 +2180,13 @@ export class ScrobblDatabase {
       )
       .all();
 
-    const logs = logRows.map(mapConsumptionLogRow);
+    const logs = logRows.map((row) => {
+      const mapped = mapConsumptionLogRow(row);
+      return {
+        ...mapped,
+        durationMinutes: resolveEffectiveLogDuration(mapped, item),
+      };
+    });
 
     let totalMinutes = 0;
     let totalEpisodes = 0;
@@ -2030,6 +2234,8 @@ export class ScrobblDatabase {
       syncedAt: row.syncedAt,
     }));
 
+    const episodeLifetime = computeEpisodeLifetime(item, logs);
+
     return {
       item,
       upstream,
@@ -2047,6 +2253,7 @@ export class ScrobblDatabase {
         lastLoggedAt,
       },
       storeLifetime,
+      episodeLifetime,
       logs,
     };
   }

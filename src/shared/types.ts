@@ -86,6 +86,9 @@ export type MediaItem = {
   runtimeMinutes: number | null;
   pageCount: number | null;
   episodeCount: number | null;
+  baselineEpisodes: number | null;
+  baselineSeason: number | null;
+  baselineEpisode: number | null;
   externalUrl: string | null;
   metadata: Record<string, unknown> | null;
   overrides: MediaItemOverrides | null;
@@ -132,6 +135,9 @@ export type SearchResultItem = {
   runtimeMinutes: number | null;
   pageCount: number | null;
   episodeCount: number | null;
+  baselineEpisodes?: number | null;
+  baselineSeason?: number | null;
+  baselineEpisode?: number | null;
   metadata: Record<string, unknown> | null;
 };
 
@@ -148,6 +154,9 @@ export type ItemSuggestionResponse = {
   kind: MediaKind;
   lastLoggedAt: number | null;
   lastLoggedDate: string | null;
+  baselineEpisodes: number | null;
+  baselineSeason: number | null;
+  baselineEpisode: number | null;
   suggestion: {
     runtimeMinutes?: number | null;
     lastProgressPercent?: number | null;
@@ -203,8 +212,8 @@ export type NowPlayingResponse = {
 
 export type OverviewKpis = {
   movies: { count: number; totalMinutes: number };
-  tv: { episodes: number; logCount: number };
-  anime: { episodes: number; logCount: number };
+  tv: { episodes: number; logCount: number; totalMinutes: number };
+  anime: { episodes: number; logCount: number; totalMinutes: number };
   games: { totalMinutes: number; sessions: number };
   books: { pagesRead: number; logCount: number };
   music: { scrobbles: number; estimatedMinutes: number };
@@ -288,6 +297,14 @@ export type GameLifetimeReference = {
   syncedAt: number;
 };
 
+export type EpisodeLifetimeReference = {
+  baselineEpisodes: number | null;
+  baselineSeason: number | null;
+  baselineEpisode: number | null;
+  totalEpisodes: number | null;
+  estimatedMinutes: number | null;
+};
+
 export type ItemDetailTotals = {
   logCount: number;
   totalMinutes: number;
@@ -304,6 +321,7 @@ export type ItemDetailResponse = {
   upstream: MediaItemUpstream;
   totals: ItemDetailTotals;
   storeLifetime: GameLifetimeReference[];
+  episodeLifetime: EpisodeLifetimeReference | null;
   logs: ConsumptionLog[];
 };
 
