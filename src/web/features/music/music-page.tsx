@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MusicNote01Icon } from "@hugeicons/core-free-icons";
@@ -19,8 +19,10 @@ import {
   formatDiaryDayHeading,
   formatHoursCompact,
   formatShortDate,
+  formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { RangeSwitcher } from "@/components/range-switcher";
@@ -46,7 +48,10 @@ export function MusicPage() {
         limit: 50,
       }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   });
+
+  const isRangeLoading = musicQuery.isPlaceholderData && musicQuery.isFetching;
 
   const firstPage = musicQuery.data?.pages[0];
 
@@ -91,8 +96,19 @@ export function MusicPage() {
             {formatHoursCompact(firstPage.estimatedMinutes)} listened
           </p>
         </div>
-        <RangeSwitcher value={range} onChange={setRange} />
+        <RangeSwitcher
+          value={range}
+          onChange={setRange}
+          loading={isRangeLoading}
+        />
       </div>
+
+      <div
+        className={cn(
+          "space-y-6 transition-opacity duration-150",
+          isRangeLoading && "opacity-75",
+        )}
+      >
 
       {/* Live Now Playing Hero */}
       {firstPage.nowPlaying ? (
@@ -181,7 +197,7 @@ export function MusicPage() {
                       return (
                         <div className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm space-y-1">
                           <p className="font-medium text-foreground">
-                            {formatShortDate(String(label ?? ""))}
+                            {formatShortDateWithWeekday(String(label ?? ""))}
                           </p>
                           <p className="text-muted-foreground tabular-nums">
                             <span className="font-medium text-foreground">
@@ -385,6 +401,7 @@ export function MusicPage() {
           )}
         </CardContent>
       </Card>
+      </div>
     </main>
   );
 }

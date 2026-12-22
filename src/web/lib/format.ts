@@ -190,6 +190,22 @@ export function formatShortDate(dateStr: string): string {
   }).format(date);
 }
 
+export function formatShortDateWithWeekday(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const dayMonth = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    timeZone: "UTC",
+  }).format(date);
+  return `${dayMonth} (${weekday})`;
+}
+
 export function formatClockTime(timestampMs: number): string {
   return new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",

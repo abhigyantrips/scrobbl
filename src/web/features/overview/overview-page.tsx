@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, StarIcon } from "@hugeicons/core-free-icons";
@@ -7,12 +7,17 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Rectangle,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import type { MediaItem, TimeRange } from "../../../shared/types";
+import type {
+  DailyActivityPoint,
+  MediaItem,
+  TimeRange,
+} from "../../../shared/types";
 import { fetchOverview } from "@/lib/api";
 import {
   formatChartMinutes,
@@ -21,6 +26,7 @@ import {
   formatHoursCompact,
   formatLogUnit,
   formatShortDate,
+  formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
 import { useQuickLog } from "@/lib/quick-log-context";
@@ -38,6 +44,54 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+const STACK_ORDER = ["movie", "tv", "anime", "game", "book", "music"] as const;
+type StackKey = (typeof STACK_ORDER)[number];
+
+function createStackedBarShape(seriesKey: StackKey) {
+  return function StackedBarShape(props: {
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    fill?: string;
+    payload?: DailyActivityPoint;
+  }) {
+    const { x, y, width, height, fill, payload } = props;
+    if (!height || height <= 0 || !width || width <= 0) return null;
+
+    let topKey: StackKey | null = null;
+    if (payload) {
+      for (const k of STACK_ORDER) {
+        if ((payload[k] ?? 0) > 0) topKey = k;
+      }
+    }
+    const isTop = topKey === seriesKey;
+
+    return (
+      <Rectangle
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill={fill}
+        radius={isTop ? [3, 3, 0, 0] : [0, 0, 0, 0]}
+      />
+    );
+  };
+}
+
+const STACKED_BAR_SHAPES: Record<
+  StackKey,
+  ReturnType<typeof createStackedBarShape>
+> = {
+  movie: createStackedBarShape("movie"),
+  tv: createStackedBarShape("tv"),
+  anime: createStackedBarShape("anime"),
+  game: createStackedBarShape("game"),
+  book: createStackedBarShape("book"),
+  music: createStackedBarShape("music"),
+};
 
 type ActivityTooltipEntry = {
   dataKey?: string | number;
@@ -71,7 +125,7 @@ function DailyActivityTooltip({
   return (
     <div className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm space-y-2 min-w-44">
       <p className="font-medium text-foreground">
-        {formatShortDate(String(label ?? ""))}
+        {formatShortDateWithWeekday(String(label ?? ""))}
       </p>
       {entries.length === 0 ? (
         <p className="text-muted-foreground">No activity</p>
@@ -112,10 +166,13 @@ export function OverviewPage() {
   const [range, setRange] = useState<TimeRange>("30d");
   const { openQuickLog } = useQuickLog();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData, error } = useQuery({
     queryKey: ["overview", range],
     queryFn: () => fetchOverview(range),
+    placeholderData: keepPreviousData,
   });
+
+  const isRangeLoading = isPlaceholderData && isFetching;
 
   const recentPosters = useMemo(() => {
     if (!data) return [] as MediaItem[];
@@ -201,8 +258,19 @@ export function OverviewPage() {
             {data.profile.bio || "Personal consumption diary & listening hub"}
           </p>
         </div>
-        <RangeSwitcher value={range} onChange={setRange} />
+        <RangeSwitcher
+          value={range}
+          onChange={setRange}
+          loading={isRangeLoading}
+        />
       </section>
+
+      <div
+        className={cn(
+          "space-y-6 transition-opacity duration-150",
+          isRangeLoading && "opacity-75",
+        )}
+      >
 
       {/* Live Now Playing (desktop only — mobile shows it in the sidebar) */}
       <NowPlayingStrip
@@ -315,37 +383,42 @@ export function OverviewPage() {
                     name="Movies"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.movie.chart}
+                    shape={STACKED_BAR_SHAPES.movie}
                   />
                   <Bar
                     dataKey="tv"
                     name="TV"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.tv.chart}
+                    shape={STACKED_BAR_SHAPES.tv}
                   />
                   <Bar
                     dataKey="anime"
                     name="Anime"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.anime.chart}
+                    shape={STACKED_BAR_SHAPES.anime}
                   />
                   <Bar
                     dataKey="game"
                     name="Games"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.game.chart}
+                    shape={STACKED_BAR_SHAPES.game}
                   />
                   <Bar
                     dataKey="book"
                     name="Books"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.book.chart}
+                    shape={STACKED_BAR_SHAPES.book}
                   />
                   <Bar
                     dataKey="music"
                     name="Music"
                     stackId="a"
                     fill={MEDIA_KIND_COLORS.music.chart}
-                    radius={[3, 3, 0, 0]}
+                    shape={STACKED_BAR_SHAPES.music}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -590,7 +663,7 @@ export function OverviewPage() {
                       alt={item.title}
                       kind={item.kind}
                       size="md"
-                      className="w-full h-28 group-hover:opacity-90 transition-opacity"
+                      className="w-full h-auto aspect-[2/3] group-hover:opacity-90 transition-opacity"
                     />
                     <p className="truncate text-sm text-muted-foreground group-hover:text-foreground">
                       {item.title}
@@ -602,6 +675,7 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       </section>
+      </div>
     </main>
   );
 }

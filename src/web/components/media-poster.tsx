@@ -73,11 +73,14 @@ export function MediaPoster({
         lg: "h-44 w-30",
       }[size];
 
+  const radius = size === "lg" ? "rounded-[6px]" : "rounded-[4px]";
+
   if (!src || failed) {
     return (
       <div
         className={cn(
-          "shrink-0 rounded-lg border border-border bg-secondary flex items-center justify-center text-muted-foreground",
+          "shrink-0 border border-border bg-secondary flex items-center justify-center text-muted-foreground",
+          radius,
           dims,
           className,
         )}
@@ -95,7 +98,8 @@ export function MediaPoster({
       loading="lazy"
       onError={() => setFailed(true)}
       className={cn(
-        "shrink-0 rounded-lg border border-border object-cover bg-secondary",
+        "shrink-0 border border-border object-cover bg-secondary",
+        radius,
         dims,
         className,
       )}
