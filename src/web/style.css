@@ -238,6 +238,23 @@ textarea:focus-visible {
   padding: 0;
   flex: none;
 }
+[data-slot="button"].stepper-button[data-size^="icon"] {
+  width: 38px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  flex: none;
+  color: var(--secondary-foreground);
+}
+.stepper-input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.stepper-input[type="number"]::-webkit-inner-spin-button,
+.stepper-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 [data-slot="button"].theme-toggle {
   width: var(--control-height);
   height: var(--control-height);
@@ -254,6 +271,17 @@ textarea:focus-visible {
 [data-slot="button"].sign-out-button:hover {
   background: var(--warning-hover);
   color: var(--warning-foreground);
+}
+[data-slot="button"].mobile-log-fab {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 40;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 9999px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 
 [data-slot="select-trigger"] {
@@ -603,7 +631,7 @@ textarea:focus-visible {
 
 @media (max-width: 767px) {
   .page-shell {
-    padding: 24px 16px 36px;
+    padding: 24px 16px calc(96px + env(safe-area-inset-bottom));
   }
   .page-heading {
     gap: 14px;
@@ -614,6 +642,27 @@ textarea:focus-visible {
   .app-dialog {
     padding: 20px;
     max-height: calc(100dvh - 32px);
+  }
+  .app-dialog[data-size="fullscreen-mobile"] {
+    inset: 0;
+    top: 0;
+    left: 0;
+    transform: none;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: calc(20px + env(safe-area-inset-top)) 16px
+      calc(20px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .app-dialog[data-size="fullscreen-mobile"] > [data-slot="dialog-close"] {
+    top: calc(16px + env(safe-area-inset-top));
+    right: 16px;
   }
   .login-page {
     padding: 24px;

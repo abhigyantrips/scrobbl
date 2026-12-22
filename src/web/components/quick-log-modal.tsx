@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   Cancel01Icon,
+  Remove01Icon,
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -21,6 +22,8 @@ import {
   type CreateLogPayload,
 } from "@/lib/api";
 import {
+  formatLogUnit,
+  formatShortDate,
   getLocalDateString,
   MEDIA_KIND_SINGULAR,
 } from "@/lib/format";
@@ -28,6 +31,7 @@ import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
 import { KindIcon, MediaPoster } from "./media-poster";
+import { SelectField } from "./select-field";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -79,6 +83,86 @@ const GAME_QUICK_CHIPS = [
   { label: "2h", minutes: 120 },
   { label: "3h", minutes: 180 },
 ];
+
+const EPISODE_QUICK_CHIPS = [
+  { label: "1 ep", mode: "single" as const },
+  { label: "+1 ep", mode: "add" as const, delta: 1 },
+  { label: "+2 eps", mode: "add" as const, delta: 2 },
+  { label: "+3 eps", mode: "add" as const, delta: 3 },
+];
+
+const BOOK_PAGE_QUICK_CHIPS = [10, 25, 50] as const;
+
+const RATING_PILLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+function NumberStepper({
+  value,
+  onChange,
+  min = 0,
+  max,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  min?: number;
+  max?: number;
+  placeholder?: string;
+  ariaLabel: string;
+}) {
+  const parsed = Number.parseInt(value, 10);
+  const hasNumeric = Number.isFinite(parsed);
+  const canDecrement = hasNumeric && parsed > min;
+  const canIncrement = max == null || !hasNumeric || parsed < max;
+
+  const step = (delta: number) => {
+    const nextVal = hasNumeric
+      ? parsed + delta
+      : delta > 0
+        ? Math.max(min, 1)
+        : min;
+    const clamped =
+      max != null
+        ? Math.min(max, Math.max(min, nextVal))
+        : Math.max(min, nextVal);
+    onChange(String(clamped));
+  };
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={() => step(-1)}
+        disabled={!canDecrement}
+        aria-label={`Decrease ${ariaLabel}`}
+        className="stepper-button"
+      >
+        <HugeiconsIcon icon={Remove01Icon} size={15} />
+      </Button>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        className="stepper-input min-w-0 flex-1 text-center tabular-nums"
+      />
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={() => step(1)}
+        disabled={!canIncrement}
+        aria-label={`Increase ${ariaLabel}`}
+        className="stepper-button"
+      >
+        <HugeiconsIcon icon={Add01Icon} size={15} />
+      </Button>
+    </div>
+  );
+}
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -293,6 +377,32 @@ export function QuickLogModal() {
     staleTime: 60_000,
   });
 
+  // Fetch recent diary entries for quick picks by active media kind
+  const recentPicksQuery = useQuery({
+    queryKey: ["diary", "recent-picks", kind],
+    queryFn: () => fetchDiary({ kind, limit: 20 }),
+    enabled: isOpen && !isEditing && !selected,
+    staleTime: 30_000,
+  });
+
+  const recentPicks = useMemo(() => {
+    const seen = new Set<string>();
+    const picks: { item: MediaItem; lastUnit: string; lastDate: string }[] = [];
+    for (const group of recentPicksQuery.data?.days ?? []) {
+      for (const entry of group.entries) {
+        if (seen.has(entry.item.id)) continue;
+        seen.add(entry.item.id);
+        picks.push({
+          item: entry.item,
+          lastUnit: formatLogUnit(entry),
+          lastDate: entry.loggedDate,
+        });
+        if (picks.length >= 4) return picks;
+      }
+    }
+    return picks;
+  }, [recentPicksQuery.data?.days]);
+
   const suggestedItemId =
     !isEditing && selected?.mode === "existing" ? selected.itemId : null;
   const suggestionQuery = useQuery({
@@ -477,6 +587,63 @@ export function QuickLogModal() {
     if (!cleaned || tags.includes(cleaned) || tags.length >= 20) return;
     setTags([...tags, cleaned]);
     setTagInput("");
+  };
+
+  const handleKindChange = (nextKind: MediaKind) => {
+    setKind(nextKind);
+    setSelected(null);
+    setSearchQuery("");
+    setDebouncedQuery("");
+    setBaselineBeforeStart(false);
+    setManualBaselineEpisodes("");
+  };
+
+  const handleEpStartChange = (nextVal: string) => {
+    setEpStart(nextVal);
+    if (!epEnd || Number(epEnd) < Number(nextVal)) {
+      setEpEnd(nextVal);
+    }
+  };
+
+  const handleEpisodeQuickChip = (
+    chip: (typeof EPISODE_QUICK_CHIPS)[number],
+  ) => {
+    const start = Math.max(1, Number.parseInt(epStart, 10) || 1);
+    if (chip.mode === "single") {
+      setEpStart(String(start));
+      setEpEnd(String(start));
+      return;
+    }
+    const currentEnd = Math.max(start, Number.parseInt(epEnd, 10) || start);
+    setEpStart(String(start));
+    setEpEnd(String(currentEnd + chip.delta));
+  };
+
+  const handleBookRangeQuickAdd = (delta: number) => {
+    const start = Math.max(1, Number.parseInt(pageStart, 10) || 1);
+    const parsedEnd = Number.parseInt(pageEnd, 10);
+    const rawNext =
+      Number.isFinite(parsedEnd) && parsedEnd >= start
+        ? parsedEnd + delta
+        : start + delta - 1;
+    const clamped =
+      pageCount && pageCount > 0 ? Math.min(pageCount, rawNext) : rawNext;
+    setPageStart(String(start));
+    setPageEnd(String(clamped));
+  };
+
+  const handleBookPagesQuickAdd = (delta: number) => {
+    const current = Math.max(0, Number.parseInt(pagesRead, 10) || 0);
+    const rawNext = current + delta;
+    const clamped =
+      pageCount && pageCount > 0 ? Math.min(pageCount, rawNext) : rawNext;
+    setPagesRead(String(clamped));
+  };
+
+  const handleSelectRecentPick = (item: MediaItem) => {
+    setBaselineBeforeStart(false);
+    setManualBaselineEpisodes("");
+    setSelected(mediaItemToTarget(item));
   };
 
   const handleSelectSearchResult = (item: SearchResultItem) => {
@@ -690,6 +857,7 @@ export function QuickLogModal() {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && closeQuickLog()}>
       <DialogContent
+        size="fullscreen-mobile"
         title={isEditing ? "Edit Diary Entry" : "Log Consumption"}
         description={
           isEditing
@@ -697,37 +865,44 @@ export function QuickLogModal() {
             : "Record what happened on the day it happened."
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Step 1: Category pills */}
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-5">
+          {/* Step 1: Category selector (select on mobile, pills on desktop) */}
           {!isEditing && !options.presetItem ? (
-            <div className="flex flex-wrap gap-2">
-              {MEDIA_KINDS.map((k) => {
-                const active = kind === k;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => {
-                      setKind(k);
-                      setSelected(null);
-                      setSearchQuery("");
-                      setDebouncedQuery("");
-                      setBaselineBeforeStart(false);
-                      setManualBaselineEpisodes("");
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-[var(--radius)] border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
-                    )}
-                  >
-                    <KindIcon kind={k} size={15} />
-                    {MEDIA_KIND_SINGULAR[k]}
-                  </button>
-                );
-              })}
-            </div>
+            <>
+              <div className="md:hidden">
+                <SelectField
+                  label="Media type"
+                  value={kind}
+                  onValueChange={(next) => handleKindChange(next as MediaKind)}
+                  options={MEDIA_KINDS.map((k) => ({
+                    value: k,
+                    label: MEDIA_KIND_SINGULAR[k],
+                    icon: <KindIcon kind={k} size={15} />,
+                  }))}
+                />
+              </div>
+              <div className="hidden md:flex flex-wrap gap-2">
+                {MEDIA_KINDS.map((k) => {
+                  const active = kind === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => handleKindChange(k)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-[var(--radius)] border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
+                      )}
+                    >
+                      <KindIcon kind={k} size={15} />
+                      {MEDIA_KIND_SINGULAR[k]}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           ) : null}
 
           {/* Step 2: Title search OR selected item summary */}
@@ -747,8 +922,58 @@ export function QuickLogModal() {
                 />
               </div>
 
+              {!debouncedQuery && recentPicks.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground px-0.5">
+                    Recent picks
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {recentPicks.map((pick) => (
+                      <button
+                        key={pick.item.id}
+                        type="button"
+                        onClick={() => handleSelectRecentPick(pick.item)}
+                        className="flex w-full items-center gap-2.5 rounded-[var(--radius)] border border-border bg-background p-2 text-left hover:bg-secondary/70 transition-colors cursor-pointer min-w-0"
+                      >
+                        <MediaPoster
+                          src={pick.item.posterUrl}
+                          alt={pick.item.title}
+                          kind={pick.item.kind}
+                          size="xs"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {pick.item.title}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground tabular-nums">
+                            {pick.lastUnit} · {formatShortDate(pick.lastDate)}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               {searchResultsQuery.isFetching ? (
                 <p className="text-sm text-muted-foreground px-1">Searching…</p>
+              ) : null}
+
+              {searchResultsQuery.isError ? (
+                <p className="text-sm text-destructive px-1" role="alert">
+                  {searchResultsQuery.error instanceof Error
+                    ? searchResultsQuery.error.message
+                    : "Search failed."}
+                </p>
+              ) : null}
+
+              {searchResultsQuery.data?.providerError ? (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius)] border border-border bg-[var(--warning)] px-3 py-2 text-sm text-[var(--warning-foreground)]"
+                >
+                  Upstream provider error: {searchResultsQuery.data.providerError}
+                </div>
               ) : null}
 
               {searchResultsQuery.data ? (
@@ -1078,46 +1303,50 @@ export function QuickLogModal() {
 
               {kind === "tv" ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="space-y-1.5">
+                  <div className="flex flex-wrap gap-2">
+                    {EPISODE_QUICK_CHIPS.map((chip) => (
+                      <Button
+                        key={chip.label}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEpisodeQuickChip(chip)}
+                      >
+                        {chip.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="col-span-2 sm:col-span-1 space-y-1.5">
                       <label className="block text-sm text-muted-foreground">
                         Season
                       </label>
-                      <Input
-                        type="number"
-                        min={0}
+                      <NumberStepper
                         value={season}
-                        onChange={(e) => setSeason(e.target.value)}
+                        onChange={setSeason}
+                        min={0}
+                        ariaLabel="season"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-sm text-muted-foreground">
                         Ep from
                       </label>
-                      <Input
-                        type="number"
-                        min={1}
+                      <NumberStepper
                         value={epStart}
-                        onChange={(e) => {
-                          setEpStart(e.target.value);
-                          if (
-                            !epEnd ||
-                            Number(epEnd) < Number(e.target.value)
-                          ) {
-                            setEpEnd(e.target.value);
-                          }
-                        }}
+                        onChange={handleEpStartChange}
+                        min={1}
+                        ariaLabel="starting episode"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-sm text-muted-foreground">
                         Ep to
                       </label>
-                      <Input
-                        type="number"
-                        min={Number(epStart) || 1}
+                      <NumberStepper
                         value={epEnd}
-                        onChange={(e) => setEpEnd(e.target.value)}
+                        onChange={setEpEnd}
+                        min={Number(epStart) || 1}
+                        ariaLabel="ending episode"
                       />
                     </div>
                   </div>
@@ -1166,35 +1395,39 @@ export function QuickLogModal() {
 
               {kind === "anime" ? (
                 <div className="space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    {EPISODE_QUICK_CHIPS.map((chip) => (
+                      <Button
+                        key={chip.label}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEpisodeQuickChip(chip)}
+                      >
+                        {chip.label}
+                      </Button>
+                    ))}
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <label className="block text-sm text-muted-foreground">
                         Ep from
                       </label>
-                      <Input
-                        type="number"
-                        min={1}
+                      <NumberStepper
                         value={epStart}
-                        onChange={(e) => {
-                          setEpStart(e.target.value);
-                          if (
-                            !epEnd ||
-                            Number(epEnd) < Number(e.target.value)
-                          ) {
-                            setEpEnd(e.target.value);
-                          }
-                        }}
+                        onChange={handleEpStartChange}
+                        min={1}
+                        ariaLabel="starting episode"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-sm text-muted-foreground">
                         Ep to
                       </label>
-                      <Input
-                        type="number"
-                        min={Number(epStart) || 1}
+                      <NumberStepper
                         value={epEnd}
-                        onChange={(e) => setEpEnd(e.target.value)}
+                        onChange={setEpEnd}
+                        min={Number(epStart) || 1}
+                        ariaLabel="ending episode"
                       />
                     </div>
                   </div>
@@ -1292,33 +1525,56 @@ export function QuickLogModal() {
                   </Tabs>
 
                   {bookMode === "range" ? (
-                    <div className="space-y-2">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-2">
+                        {BOOK_PAGE_QUICK_CHIPS.map((delta) => (
+                          <Button
+                            key={delta}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleBookRangeQuickAdd(delta)}
+                          >
+                            +{delta}p
+                          </Button>
+                        ))}
+                        {pageCount && pageCount > 0 ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPageEnd(String(pageCount))}
+                          >
+                            Finish (p. {pageCount})
+                          </Button>
+                        ) : null}
+                      </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="block text-sm text-muted-foreground">
                             From page
                           </label>
-                          <Input
-                            type="number"
-                            min={1}
+                          <NumberStepper
                             value={pageStart}
-                            onChange={(e) => setPageStart(e.target.value)}
+                            onChange={setPageStart}
+                            min={1}
+                            max={pageCount ?? undefined}
+                            ariaLabel="starting page"
                           />
                         </div>
                         <div className="space-y-1.5">
                           <label className="block text-sm text-muted-foreground">
                             To page
                           </label>
-                          <Input
-                            type="number"
-                            min={Number(pageStart) || 1}
+                          <NumberStepper
                             value={pageEnd}
-                            onChange={(e) => setPageEnd(e.target.value)}
+                            onChange={setPageEnd}
+                            min={Number(pageStart) || 1}
+                            max={pageCount ?? undefined}
                             placeholder={
                               pageStart
                                 ? String(Number(pageStart) + 30)
                                 : "48"
                             }
+                            ariaLabel="ending page"
                           />
                         </div>
                       </div>
@@ -1332,17 +1588,32 @@ export function QuickLogModal() {
                       ) : null}
                     </div>
                   ) : bookMode === "pages" ? (
-                    <div className="space-y-1.5">
-                      <label className="block text-sm text-muted-foreground">
-                        Pages read
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        value={pagesRead}
-                        onChange={(e) => setPagesRead(e.target.value)}
-                        placeholder="48"
-                      />
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-2">
+                        {BOOK_PAGE_QUICK_CHIPS.map((delta) => (
+                          <Button
+                            key={delta}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleBookPagesQuickAdd(delta)}
+                          >
+                            +{delta}p
+                          </Button>
+                        ))}
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-sm text-muted-foreground">
+                          Pages read
+                        </label>
+                        <NumberStepper
+                          value={pagesRead}
+                          onChange={setPagesRead}
+                          min={1}
+                          max={pageCount ?? undefined}
+                          placeholder="48"
+                          ariaLabel="pages read"
+                        />
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-1.5">
@@ -1412,44 +1683,86 @@ export function QuickLogModal() {
 
                 {showExtras ? (
                   <div className="mt-4 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="space-y-1.5">
-                        <label className="block text-sm text-muted-foreground">
-                          Rating (0.5–10)
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-sm text-muted-foreground">
+                          Rating
                         </label>
-                        <Input
-                          type="number"
-                          min={0.5}
-                          max={10}
-                          step={0.5}
-                          value={rating}
-                          onChange={(e) => setRating(e.target.value)}
-                          placeholder="8.5"
-                        />
-                      </div>
-                      <div className="sm:col-span-2 space-y-1.5">
-                        <label className="block text-sm text-muted-foreground">
-                          Tags
-                        </label>
-                        <div className="flex gap-2">
-                          <Input
-                            value={tagInput}
-                            onChange={(e) => setTagInput(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === ",") {
-                                e.preventDefault();
-                                addTag(tagInput);
-                              }
-                            }}
-                            placeholder="rewatch, co-op…"
-                          />
-                          <Button
-                            variant="outline"
-                            onClick={() => addTag(tagInput)}
-                          >
-                            Add
-                          </Button>
+                        <div className="flex items-center gap-2">
+                          {rating ? (
+                            <>
+                              <span className="text-sm font-medium text-foreground tabular-nums">
+                                {rating} / 10
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setRating("")}
+                                className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                              >
+                                Clear
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              Unrated
+                            </span>
+                          )}
                         </div>
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Rating out of 10"
+                        className="grid grid-cols-5 sm:grid-cols-10 gap-1.5"
+                      >
+                        {RATING_PILLS.map((val) => {
+                          const numericRating = rating ? Number(rating) : null;
+                          const isSelected = numericRating === val;
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              onClick={() =>
+                                setRating(isSelected ? "" : String(val))
+                              }
+                              className={cn(
+                                "h-9 rounded-[var(--radius)] border text-sm font-medium tabular-nums transition-colors cursor-pointer",
+                                isSelected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
+                              )}
+                            >
+                              {val}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-sm text-muted-foreground">
+                        Tags
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          value={tagInput}
+                          onChange={(e) => setTagInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === ",") {
+                              e.preventDefault();
+                              addTag(tagInput);
+                            }
+                          }}
+                          placeholder="rewatch, co-op…"
+                          className="flex-1"
+                        />
+                        <Button
+                          variant="outline"
+                          onClick={() => addTag(tagInput)}
+                        >
+                          Add
+                        </Button>
                       </div>
                     </div>
 
@@ -1495,6 +1808,14 @@ export function QuickLogModal() {
                       <Textarea
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            if (selected && !saveMutation.isPending) {
+                              e.currentTarget.form?.requestSubmit();
+                            }
+                          }
+                        }}
                         placeholder="Quick thoughts…"
                         rows={2}
                       />
@@ -1511,7 +1832,7 @@ export function QuickLogModal() {
             </p>
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="mt-auto">
             <Button variant="outline" onClick={closeQuickLog}>
               Cancel
             </Button>

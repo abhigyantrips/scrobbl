@@ -9,4 +9,8 @@
     (preference !== "light" &&
       matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", dark ? "#121214" : "#f4f4f5");
+  }
 })();

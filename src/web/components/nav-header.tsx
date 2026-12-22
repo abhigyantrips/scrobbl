@@ -89,12 +89,18 @@ export function NavHeader() {
 
           <Button
             variant="default"
-            className="control-sized px-4"
+            className="hidden md:inline-flex control-sized px-4"
             onClick={() => openQuickLog()}
             title="Log media (Shortcut: n or Cmd+K)"
           >
             <HugeiconsIcon icon={Add01Icon} size={16} />
             <span>Log</span>
+            <pre
+              aria-hidden="true"
+              className="m-0 inline-flex h-5 min-w-5 items-center justify-center rounded border border-primary-foreground/25 bg-primary-foreground/12 px-1.5 font-mono text-xs leading-none text-primary-foreground/85"
+            >
+              n
+            </pre>
           </Button>
 
           <Button

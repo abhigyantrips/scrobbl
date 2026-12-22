@@ -6,11 +6,14 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 import { fetchAuthStatus } from "@/lib/api";
 import { QuickLogProvider, useQuickLog } from "@/lib/quick-log-context";
 import { ThemeProvider } from "@/lib/theme";
 import { NavHeader } from "@/components/nav-header";
 import { QuickLogModal } from "@/components/quick-log-modal";
+import { Button } from "@/components/ui/button";
 
 function AuthenticatedShell() {
   const { openQuickLog, isOpen } = useQuickLog();
@@ -48,6 +51,17 @@ function AuthenticatedShell() {
       <div className="flex-1">
         <Outlet />
       </div>
+      {!isOpen ? (
+        <Button
+          variant="default"
+          onClick={() => openQuickLog()}
+          aria-label="Log media"
+          className="mobile-log-fab md:hidden"
+        >
+          <HugeiconsIcon icon={Add01Icon} size={20} />
+          <span>Log</span>
+        </Button>
+      ) : null}
       <QuickLogModal />
     </div>
   );
