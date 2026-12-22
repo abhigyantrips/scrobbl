@@ -5,17 +5,20 @@ import {
   Download01Icon,
   Key01Icon,
   LinkSquare02Icon,
+  Logout01Icon,
   RefreshIcon,
   Tick02Icon,
   Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import {
   useEffect,
+  useMemo,
   useState,
   type ChangeEvent,
   type FormEvent,
 } from "react";
 import type {
+  ApiTokenSummary,
   SpotifyImportSummary,
   SyncRunResult,
   TokenScope,
@@ -37,6 +40,17 @@ import { formatRelativeTime } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { SelectField } from "@/components/select-field";
+import { SignOutConfirmDialog } from "@/components/sign-out-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -46,7 +60,55 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { Input, Textarea } from "@/components/ui/input";
+
+const FALLBACK_TIMEZONES = [
+  "UTC",
+  "Asia/Kolkata",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "Europe/London",
+  "Europe/Berlin",
+  "Europe/Paris",
+  "Asia/Tokyo",
+  "Asia/Singapore",
+  "Australia/Sydney",
+];
+
+function getSupportedTimezones(): string[] {
+  try {
+    if (
+      typeof Intl !== "undefined" &&
+      typeof Intl.supportedValuesOf === "function"
+    ) {
+      const supported = Intl.supportedValuesOf("timeZone");
+      if (supported.length > 0) {
+        return supported.includes("UTC") ? supported : ["UTC", ...supported];
+      }
+    }
+  } catch {
+    // fall back to curated list
+  }
+  return FALLBACK_TIMEZONES;
+}
+
+function getBrowserTimezone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
 
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -95,6 +157,24 @@ export function SettingsPage() {
   const [bio, setBio] = useState("");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
+
+  const browserTimezone = useMemo(() => getBrowserTimezone(), []);
+  const timezoneOptions = useMemo(() => {
+    const base = getSupportedTimezones();
+    const extra = new Set<string>();
+    if (timezone && !base.includes(timezone)) extra.add(timezone);
+    if (browserTimezone && !base.includes(browserTimezone)) {
+      extra.add(browserTimezone);
+    }
+    return extra.size > 0 ? [...extra, ...base] : base;
+  }, [timezone, browserTimezone]);
+
+  // Confirmation dialog state
+  const [tokenToRevoke, setTokenToRevoke] = useState<ApiTokenSummary | null>(
+    null,
+  );
+  const [confirmDisconnectEpic, setConfirmDisconnectEpic] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   useEffect(() => {
     if (!settingsQuery.data) return;
@@ -150,6 +230,7 @@ export function SettingsPage() {
   const revokeTokenMutation = useMutation({
     mutationFn: (id: string) => revokeToken(id),
     onSuccess: async () => {
+      setTokenToRevoke(null);
       await queryClient.invalidateQueries({ queryKey: ["tokens"] });
     },
   });
@@ -195,6 +276,7 @@ export function SettingsPage() {
   const epicDisconnectMutation = useMutation({
     mutationFn: disconnectEpic,
     onSuccess: async () => {
+      setConfirmDisconnectEpic(false);
       setEpicSyncFeedback("Epic Games disconnected.");
       await queryClient.invalidateQueries({ queryKey: ["sync-status"] });
     },
@@ -393,7 +475,7 @@ export function SettingsPage() {
                     size="sm"
                     variant="ghost"
                     disabled={epicDisconnectMutation.isPending}
-                    onClick={() => epicDisconnectMutation.mutate()}
+                    onClick={() => setConfirmDisconnectEpic(true)}
                   >
                     Disconnect
                   </Button>
@@ -567,7 +649,7 @@ export function SettingsPage() {
                       size="sm"
                       variant="destructive"
                       disabled={revokeTokenMutation.isPending}
-                      onClick={() => revokeTokenMutation.mutate(tok.id)}
+                      onClick={() => setTokenToRevoke(tok)}
                     >
                       Revoke
                     </Button>
@@ -786,15 +868,44 @@ export function SettingsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-sm text-muted-foreground">
-                Timezone (IANA)
-              </label>
-              <Input
-                required
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-sm text-muted-foreground">
+                  Timezone (IANA)
+                </label>
+                {browserTimezone && browserTimezone !== timezone ? (
+                  <button
+                    type="button"
+                    onClick={() => setTimezone(browserTimezone)}
+                    className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                  >
+                    Use browser ({browserTimezone})
+                  </button>
+                ) : null}
+              </div>
+              <Combobox
+                items={timezoneOptions}
                 value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                placeholder="Asia/Kolkata"
-              />
+                onValueChange={(next) => {
+                  if (next) setTimezone(next);
+                }}
+                autoHighlight
+              >
+                <ComboboxInput
+                  placeholder="Search timezone (e.g. Asia/Kolkata)…"
+                  aria-label="Timezone (IANA)"
+                  className="w-full"
+                />
+                <ComboboxContent>
+                  <ComboboxEmpty>No matching timezone found.</ComboboxEmpty>
+                  <ComboboxList>
+                    {(tz: string) => (
+                      <ComboboxItem key={tz} value={tz}>
+                        {tz}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -814,6 +925,112 @@ export function SettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* 6. Danger Zone */}
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <div>
+            <CardTitle className="text-destructive">Danger Zone</CardTitle>
+            <CardDescription>Session and account access</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background p-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">Sign out</p>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                End your current admin session on this browser. You&apos;ll need
+                your admin password to sign back in.
+              </p>
+            </div>
+            <Button
+              variant="destructive"
+              className="shrink-0"
+              onClick={() => setConfirmSignOut(true)}
+            >
+              <HugeiconsIcon icon={Logout01Icon} size={16} />
+              Sign out
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Revoke Token Confirmation */}
+      <AlertDialog
+        open={Boolean(tokenToRevoke)}
+        onOpenChange={(open) => {
+          if (!open && !revokeTokenMutation.isPending) setTokenToRevoke(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Revoke &ldquo;{tokenToRevoke?.label}&rdquo;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Any scrobbler or client using token{" "}
+              <code className="font-mono">{tokenToRevoke?.tokenPrefix}…</code>{" "}
+              will immediately lose access. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokeTokenMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokeTokenMutation.isPending}
+              onClick={() => {
+                if (tokenToRevoke) {
+                  revokeTokenMutation.mutate(tokenToRevoke.id);
+                }
+              }}
+            >
+              {revokeTokenMutation.isPending ? "Revoking…" : "Revoke token"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Disconnect Epic Games Confirmation */}
+      <AlertDialog
+        open={confirmDisconnectEpic}
+        onOpenChange={(open) => {
+          if (!open && !epicDisconnectMutation.isPending) {
+            setConfirmDisconnectEpic(false);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect Epic Games?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Automatic Epic Games playtime syncing will stop until you
+              reconnect. Existing diary entries will not be removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={epicDisconnectMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={epicDisconnectMutation.isPending}
+              onClick={() => epicDisconnectMutation.mutate()}
+            >
+              {epicDisconnectMutation.isPending
+                ? "Disconnecting…"
+                : "Disconnect"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Sign Out Confirmation */}
+      <SignOutConfirmDialog
+        open={confirmSignOut}
+        onOpenChange={setConfirmSignOut}
+      />
     </main>
   );
 }

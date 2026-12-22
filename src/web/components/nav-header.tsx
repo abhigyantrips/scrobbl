@@ -1,19 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
-  Logout01Icon,
+  Menu01Icon,
   Moon02Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
-import { fetchNowPlaying, logoutAdmin } from "@/lib/api";
+import { fetchNowPlaying } from "@/lib/api";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { HeaderNowPlayingPill } from "./now-playing-bar";
 import { ScrobblLogo } from "./scrobbl-logo";
 import { Button } from "./ui/button";
+import { useSidebar } from "./ui/sidebar";
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview" },
@@ -26,8 +27,7 @@ export function NavHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { theme, toggleTheme } = useTheme();
   const { openQuickLog } = useQuickLog();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const { toggleSidebar } = useSidebar();
 
   const { data: nowPlaying } = useQuery({
     queryKey: ["now-playing"],
@@ -35,18 +35,9 @@ export function NavHeader() {
     refetchInterval: 30_000,
   });
 
-  const logout = useMutation({
-    mutationFn: logoutAdmin,
-    onSuccess: async () => {
-      queryClient.clear();
-      await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
-      void navigate({ to: "/login", replace: true });
-    },
-  });
-
   return (
     <header className="topbar sticky top-0 z-40">
-      <div className="mx-auto flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] min-h-[70px] max-w-[1200px] items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6 lg:px-8 md:py-0">
+      <div className="mx-auto flex md:grid md:grid-cols-[1fr_auto_1fr] h-[70px] max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-start min-w-0">
           <Link
             to="/"
@@ -57,7 +48,7 @@ export function NavHeader() {
           </Link>
         </div>
 
-        <nav className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto md:order-none md:w-auto">
+        <nav className="hidden md:flex items-center justify-center gap-1">
           {NAV_ITEMS.map((item) => {
             const active =
               item.to === "/"
@@ -124,13 +115,12 @@ export function NavHeader() {
           <Button
             variant="outline"
             size="icon"
-            className="control-sized sign-out-button"
-            onClick={() => logout.mutate()}
-            disabled={logout.isPending}
-            aria-label="Sign out"
-            title="Sign out"
+            className="md:hidden control-sized mobile-menu-button"
+            onClick={toggleSidebar}
+            aria-label="Open navigation menu"
+            title="Open navigation menu"
           >
-            <HugeiconsIcon icon={Logout01Icon} size={17} />
+            <HugeiconsIcon icon={Menu01Icon} size={19} />
           </Button>
         </div>
       </div>

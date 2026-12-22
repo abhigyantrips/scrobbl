@@ -11,9 +11,12 @@ import { Add01Icon } from "@hugeicons/core-free-icons";
 import { fetchAuthStatus } from "@/lib/api";
 import { QuickLogProvider, useQuickLog } from "@/lib/quick-log-context";
 import { ThemeProvider } from "@/lib/theme";
+import { MobileSidebar } from "@/components/mobile-sidebar";
 import { NavHeader } from "@/components/nav-header";
 import { QuickLogModal } from "@/components/quick-log-modal";
 import { Button } from "@/components/ui/button";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 function AuthenticatedShell() {
   const { openQuickLog, isOpen } = useQuickLog();
@@ -46,24 +49,27 @@ function AuthenticatedShell() {
   }, [isOpen, openQuickLog]);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <NavHeader />
-      <div className="flex-1">
-        <Outlet />
-      </div>
-      {!isOpen ? (
-        <Button
-          variant="default"
-          onClick={() => openQuickLog()}
-          aria-label="Log media"
-          className="mobile-log-fab md:hidden"
-        >
-          <HugeiconsIcon icon={Add01Icon} size={20} />
-          <span>Log</span>
-        </Button>
-      ) : null}
-      <QuickLogModal />
-    </div>
+    <TooltipProvider>
+      <SidebarProvider className="flex-col min-h-screen">
+        <MobileSidebar />
+        <NavHeader />
+        <div className="flex-1">
+          <Outlet />
+        </div>
+        {!isOpen ? (
+          <Button
+            variant="default"
+            onClick={() => openQuickLog()}
+            aria-label="Log media"
+            className="mobile-log-fab md:hidden"
+          >
+            <HugeiconsIcon icon={Add01Icon} size={20} />
+            <span>Log</span>
+          </Button>
+        ) : null}
+        <QuickLogModal />
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
 
