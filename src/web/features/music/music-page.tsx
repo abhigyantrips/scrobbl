@@ -7,6 +7,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  matchByDataKey,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,7 +23,6 @@ import {
   formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { RangeSwitcher } from "@/components/range-switcher";
@@ -34,6 +34,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+const matchByDate = matchByDataKey("date");
 
 export function MusicPage() {
   const [range, setRange] = useState<TimeRange>("30d");
@@ -102,13 +104,6 @@ export function MusicPage() {
           loading={isRangeLoading}
         />
       </div>
-
-      <div
-        className={cn(
-          "space-y-6 transition-opacity duration-150",
-          isRangeLoading && "opacity-75",
-        )}
-      >
 
       {/* Live Now Playing Hero */}
       {firstPage.nowPlaying ? (
@@ -214,6 +209,7 @@ export function MusicPage() {
                     name="Scrobbles"
                     fill={MEDIA_KIND_COLORS.music.chart}
                     radius={[3, 3, 0, 0]}
+                    animationMatchBy={matchByDate}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -401,7 +397,6 @@ export function MusicPage() {
           )}
         </CardContent>
       </Card>
-      </div>
     </main>
   );
 }

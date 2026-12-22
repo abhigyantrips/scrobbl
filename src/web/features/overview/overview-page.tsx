@@ -6,18 +6,15 @@ import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
+  BarStack,
   CartesianGrid,
-  Rectangle,
+  matchByDataKey,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import type {
-  DailyActivityPoint,
-  MediaItem,
-  TimeRange,
-} from "../../../shared/types";
+import type { MediaItem, TimeRange } from "../../../shared/types";
 import { fetchOverview } from "@/lib/api";
 import {
   formatChartMinutes,
@@ -45,53 +42,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-const STACK_ORDER = ["movie", "tv", "anime", "game", "book", "music"] as const;
-type StackKey = (typeof STACK_ORDER)[number];
-
-function createStackedBarShape(seriesKey: StackKey) {
-  return function StackedBarShape(props: {
-    x?: number;
-    y?: number;
-    width?: number;
-    height?: number;
-    fill?: string;
-    payload?: DailyActivityPoint;
-  }) {
-    const { x, y, width, height, fill, payload } = props;
-    if (!height || height <= 0 || !width || width <= 0) return null;
-
-    let topKey: StackKey | null = null;
-    if (payload) {
-      for (const k of STACK_ORDER) {
-        if ((payload[k] ?? 0) > 0) topKey = k;
-      }
-    }
-    const isTop = topKey === seriesKey;
-
-    return (
-      <Rectangle
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        fill={fill}
-        radius={isTop ? [3, 3, 0, 0] : [0, 0, 0, 0]}
-      />
-    );
-  };
-}
-
-const STACKED_BAR_SHAPES: Record<
-  StackKey,
-  ReturnType<typeof createStackedBarShape>
-> = {
-  movie: createStackedBarShape("movie"),
-  tv: createStackedBarShape("tv"),
-  anime: createStackedBarShape("anime"),
-  game: createStackedBarShape("game"),
-  book: createStackedBarShape("book"),
-  music: createStackedBarShape("music"),
-};
+const matchByDate = matchByDataKey("date");
 
 type ActivityTooltipEntry = {
   dataKey?: string | number;
@@ -265,13 +216,6 @@ export function OverviewPage() {
         />
       </section>
 
-      <div
-        className={cn(
-          "space-y-6 transition-opacity duration-150",
-          isRangeLoading && "opacity-75",
-        )}
-      >
-
       {/* Live Now Playing (desktop only — mobile shows it in the sidebar) */}
       <NowPlayingStrip
         music={data.nowPlaying}
@@ -378,48 +322,44 @@ export function OverviewPage() {
                       />
                     )}
                   />
-                  <Bar
-                    dataKey="movie"
-                    name="Movies"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.movie.chart}
-                    shape={STACKED_BAR_SHAPES.movie}
-                  />
-                  <Bar
-                    dataKey="tv"
-                    name="TV"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.tv.chart}
-                    shape={STACKED_BAR_SHAPES.tv}
-                  />
-                  <Bar
-                    dataKey="anime"
-                    name="Anime"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.anime.chart}
-                    shape={STACKED_BAR_SHAPES.anime}
-                  />
-                  <Bar
-                    dataKey="game"
-                    name="Games"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.game.chart}
-                    shape={STACKED_BAR_SHAPES.game}
-                  />
-                  <Bar
-                    dataKey="book"
-                    name="Books"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.book.chart}
-                    shape={STACKED_BAR_SHAPES.book}
-                  />
-                  <Bar
-                    dataKey="music"
-                    name="Music"
-                    stackId="a"
-                    fill={MEDIA_KIND_COLORS.music.chart}
-                    shape={STACKED_BAR_SHAPES.music}
-                  />
+                  <BarStack stackId="a" radius={[3, 3, 0, 0]}>
+                    <Bar
+                      dataKey="movie"
+                      name="Movies"
+                      fill={MEDIA_KIND_COLORS.movie.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                    <Bar
+                      dataKey="tv"
+                      name="TV"
+                      fill={MEDIA_KIND_COLORS.tv.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                    <Bar
+                      dataKey="anime"
+                      name="Anime"
+                      fill={MEDIA_KIND_COLORS.anime.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                    <Bar
+                      dataKey="game"
+                      name="Games"
+                      fill={MEDIA_KIND_COLORS.game.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                    <Bar
+                      dataKey="book"
+                      name="Books"
+                      fill={MEDIA_KIND_COLORS.book.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                    <Bar
+                      dataKey="music"
+                      name="Music"
+                      fill={MEDIA_KIND_COLORS.music.chart}
+                      animationMatchBy={matchByDate}
+                    />
+                  </BarStack>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -675,7 +615,6 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       </section>
-      </div>
     </main>
   );
 }
