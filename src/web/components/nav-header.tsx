@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -7,11 +6,9 @@ import {
   Moon02Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
-import { fetchNowPlaying } from "@/lib/api";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { HeaderNowPlayingPill } from "./now-playing-bar";
 import { ScrobblLogo } from "./scrobbl-logo";
 import { Button } from "./ui/button";
 import { useSidebar } from "./ui/sidebar";
@@ -28,12 +25,6 @@ export function NavHeader() {
   const { theme, toggleTheme } = useTheme();
   const { openQuickLog } = useQuickLog();
   const { toggleSidebar } = useSidebar();
-
-  const { data: nowPlaying } = useQuery({
-    queryKey: ["now-playing"],
-    queryFn: fetchNowPlaying,
-    refetchInterval: 30_000,
-  });
 
   return (
     <header className="topbar sticky top-0 z-40">
@@ -73,11 +64,6 @@ export function NavHeader() {
         </nav>
 
         <div className="flex items-center justify-end gap-2 min-w-0">
-          <HeaderNowPlayingPill
-            music={nowPlaying?.music ?? null}
-            game={nowPlaying?.game ?? null}
-          />
-
           <Button
             variant="default"
             className="hidden md:inline-flex control-sized px-4"
@@ -97,7 +83,7 @@ export function NavHeader() {
           <Button
             variant="outline"
             size="icon"
-            className="theme-toggle"
+            className="hidden md:inline-flex theme-toggle"
             onClick={toggleTheme}
             aria-label={
               theme === "dark" ? "Switch to light mode" : "Switch to dark mode"

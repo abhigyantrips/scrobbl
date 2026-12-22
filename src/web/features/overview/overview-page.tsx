@@ -204,10 +204,11 @@ export function OverviewPage() {
         <RangeSwitcher value={range} onChange={setRange} />
       </section>
 
-      {/* Live Now Playing */}
+      {/* Live Now Playing (desktop only — mobile shows it in the sidebar) */}
       <NowPlayingStrip
         music={data.nowPlaying}
         game={data.gameNowPlaying}
+        className="hidden md:flex"
       />
 
       {/* 6-metric KPI Strip */}

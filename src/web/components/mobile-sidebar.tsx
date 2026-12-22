@@ -1,13 +1,18 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DashboardCircleIcon,
   Logout01Icon,
+  Moon02Icon,
   MusicNote01Icon,
   Notebook01Icon,
   Settings02Icon,
+  Sun03Icon,
 } from "@hugeicons/core-free-icons";
+import { fetchNowPlaying } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
 import {
   Sidebar,
   SidebarContent,
@@ -19,6 +24,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { NowPlayingStrip } from "./now-playing-bar";
 import { ScrobblLogo } from "./scrobbl-logo";
 import { SignOutConfirmDialog } from "./sign-out-dialog";
 
@@ -31,8 +37,16 @@ const PRIMARY_NAV = [
 export function MobileSidebar() {
   const { isMobile, setOpenMobile } = useSidebar();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+
+  const { data: nowPlaying } = useQuery({
+    queryKey: ["now-playing"],
+    queryFn: fetchNowPlaying,
+    refetchInterval: 30_000,
+    enabled: isMobile,
+  });
 
   const go = (to: "/" | "/diary" | "/music" | "/settings") => {
     setOpenMobile(false);
@@ -79,7 +93,30 @@ export function MobileSidebar() {
         </SidebarContent>
 
         <SidebarFooter>
+          <NowPlayingStrip
+            music={nowPlaying?.music ?? null}
+            game={nowPlaying?.game ?? null}
+            variant="sidebar"
+            className="mb-2"
+            onNavigate={() => setOpenMobile(false)}
+          />
           <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                aria-label={
+                  theme === "dark"
+                    ? "Switch to light mode"
+                    : "Switch to dark mode"
+                }
+                onClick={toggleTheme}
+              >
+                <HugeiconsIcon
+                  icon={theme === "dark" ? Sun03Icon : Moon02Icon}
+                  size={18}
+                />
+                <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
                 aria-label="Settings"
