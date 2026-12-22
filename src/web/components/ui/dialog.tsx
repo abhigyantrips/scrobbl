@@ -58,7 +58,10 @@ function DialogContent({
         data-slot="dialog-content"
         data-size={size}
         className={cn(
-          "app-dialog fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 text-sm duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "app-dialog fixed z-50 grid text-sm duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+          size === "fullscreen-mobile"
+            ? "inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:w-[calc(100vw-2rem)] md:max-w-xl md:-translate-x-1/2 md:-translate-y-1/2 md:data-open:zoom-in-95 md:data-closed:zoom-out-95"
+            : "top-1/2 left-1/2 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 data-open:zoom-in-95 data-closed:zoom-out-95",
           className,
         )}
         {...props}

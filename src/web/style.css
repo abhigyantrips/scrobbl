@@ -805,13 +805,12 @@ textarea:focus-visible {
   }
   .app-dialog[data-size="fullscreen-mobile"] {
     inset: 0;
-    top: 0;
-    left: 0;
+    translate: none;
     transform: none;
-    width: 100vw;
+    width: auto;
     max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
+    height: auto;
+    max-height: none;
     border: 0;
     border-radius: 0;
     padding: calc(20px + env(safe-area-inset-top)) 16px
