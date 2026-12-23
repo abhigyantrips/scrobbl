@@ -200,7 +200,7 @@ export function OverviewPage() {
   ];
 
   return (
-    <main className="page-shell space-y-6">
+    <main className="page-shell space-y-4 sm:space-y-6">
       {/* Header + Range switcher */}
       <section className="page-heading">
         <div>
@@ -224,9 +224,9 @@ export function OverviewPage() {
       />
 
       {/* 6-metric KPI Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <section className="kpi-strip">
         {kpiCards.map((kpi) => (
-          <Card key={kpi.key} size="sm" className="justify-between gap-3">
+          <div key={kpi.key} className="kpi-cell">
             <div className="flex items-center justify-between gap-2 text-sm text-foreground">
               <span className="truncate">{kpi.label}</span>
               <span
@@ -238,15 +238,15 @@ export function OverviewPage() {
                 <KindIcon kind={kpi.key} size={14} />
               </span>
             </div>
-            <div className="space-y-1">
-              <div className="text-3xl font-normal tracking-[-0.03em] leading-tight text-foreground tabular-nums">
+            <div className="space-y-0.5 sm:space-y-1">
+              <div className="text-2xl sm:text-3xl font-normal tracking-[-0.03em] leading-tight text-foreground tabular-nums">
                 {kpi.value}
               </div>
               <div className="text-sm text-muted-foreground tabular-nums truncate">
                 {kpi.sub}
               </div>
             </div>
-          </Card>
+          </div>
         ))}
       </section>
 
@@ -368,7 +368,7 @@ export function OverviewPage() {
       </Card>
 
       {/* Bento Highlights Grid */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Recent Diary */}
         <Card className="lg:col-span-7">
           <CardHeader>
