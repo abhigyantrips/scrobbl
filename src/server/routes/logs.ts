@@ -14,7 +14,7 @@ import {
 } from "../../shared/validation.js";
 import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
-import { dateStringToTimestampMs, formatDateInTimezone } from "../dates.js";
+import { resolveLogTimestamps } from "../dates.js";
 import {
   compareSeasonEpisode,
   countPriorSeasonEpisodes,
@@ -36,36 +36,6 @@ export type LogRoutesOptions = {
   defaultTimezone: string;
   postersDir: string;
 };
-
-function resolveLogTimestamps(
-  input: { loggedAt?: number; loggedDate?: string },
-  timezone: string,
-  fallback?: { loggedAt: number; loggedDate: string },
-): { loggedAt: number; loggedDate: string } {
-  if (input.loggedAt !== undefined && input.loggedDate !== undefined) {
-    return { loggedAt: input.loggedAt, loggedDate: input.loggedDate };
-  }
-  if (input.loggedAt !== undefined) {
-    return {
-      loggedAt: input.loggedAt,
-      loggedDate: formatDateInTimezone(input.loggedAt, timezone),
-    };
-  }
-  if (input.loggedDate !== undefined) {
-    return {
-      loggedAt: dateStringToTimestampMs(input.loggedDate, timezone),
-      loggedDate: input.loggedDate,
-    };
-  }
-  if (fallback) {
-    return fallback;
-  }
-  const now = Date.now();
-  return {
-    loggedAt: now,
-    loggedDate: formatDateInTimezone(now, timezone),
-  };
-}
 
 export function registerLogRoutes(
   app: FastifyInstance,

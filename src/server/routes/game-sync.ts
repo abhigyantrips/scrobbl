@@ -5,7 +5,7 @@ import {
 } from "../../shared/validation.js";
 import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
-import { dateStringToTimestampMs, formatDateInTimezone } from "../dates.js";
+import { resolveLogTimestamps } from "../dates.js";
 import { HttpError } from "../log-metrics.js";
 import type { GameSyncService } from "../sync/scheduler.js";
 
@@ -111,21 +111,10 @@ export function registerGameSyncRoutes(
       const body = gameSessionWebhookSchema.parse(request.body);
       const profile = db.getProfileSettings(defaultTimezone);
 
-      let loggedAt: number;
-      let loggedDate: string;
-      if (body.loggedAt !== undefined && body.loggedDate !== undefined) {
-        loggedAt = body.loggedAt;
-        loggedDate = body.loggedDate;
-      } else if (body.loggedAt !== undefined) {
-        loggedAt = body.loggedAt;
-        loggedDate = formatDateInTimezone(loggedAt, profile.timezone);
-      } else if (body.loggedDate !== undefined) {
-        loggedDate = body.loggedDate;
-        loggedAt = dateStringToTimestampMs(loggedDate, profile.timezone);
-      } else {
-        loggedAt = Date.now();
-        loggedDate = formatDateInTimezone(loggedAt, profile.timezone);
-      }
+      const { loggedAt, loggedDate } = resolveLogTimestamps(
+        body,
+        profile.timezone,
+      );
 
       const item = db.upsertMediaItem({
         kind: "game",

@@ -64,6 +64,43 @@ export function dateStringToTimestampMs(
   return utcNoon - offsetMs;
 }
 
+export function resolveLogTimestamps(
+  input: { loggedAt?: number; loggedDate?: string },
+  timezone: string,
+  fallback?: { loggedAt: number; loggedDate: string },
+  now = Date.now(),
+): { loggedAt: number; loggedDate: string } {
+  if (input.loggedAt !== undefined && input.loggedDate !== undefined) {
+    return { loggedAt: input.loggedAt, loggedDate: input.loggedDate };
+  }
+  if (input.loggedAt !== undefined) {
+    return {
+      loggedAt: input.loggedAt,
+      loggedDate: formatDateInTimezone(input.loggedAt, timezone),
+    };
+  }
+  if (input.loggedDate !== undefined) {
+    if (fallback && input.loggedDate === fallback.loggedDate) {
+      return fallback;
+    }
+    const today = formatDateInTimezone(now, timezone);
+    return {
+      loggedAt:
+        input.loggedDate === today
+          ? now
+          : dateStringToTimestampMs(input.loggedDate, timezone),
+      loggedDate: input.loggedDate,
+    };
+  }
+  if (fallback) {
+    return fallback;
+  }
+  return {
+    loggedAt: now,
+    loggedDate: formatDateInTimezone(now, timezone),
+  };
+}
+
 export function addDaysToDateString(dateStr: string, deltaDays: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d) + deltaDays * DAY_MS);

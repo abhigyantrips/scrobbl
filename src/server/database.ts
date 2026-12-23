@@ -480,28 +480,31 @@ function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
 function encodeDiaryCursor(
   loggedDate: string,
   loggedAt: number,
+  createdAt: number,
   id: string,
 ): string {
-  return Buffer.from(JSON.stringify([loggedDate, loggedAt, id]), "utf8").toString(
-    "base64url",
-  );
+  return Buffer.from(
+    JSON.stringify([loggedDate, loggedAt, createdAt, id]),
+    "utf8",
+  ).toString("base64url");
 }
 
 function decodeDiaryCursor(
   cursor: string,
-): [string, number, string] | null {
+): [string, number, number, string] | null {
   try {
     const parsed = JSON.parse(
       Buffer.from(cursor, "base64url").toString("utf8"),
     );
     if (
       Array.isArray(parsed) &&
-      parsed.length === 3 &&
+      parsed.length === 4 &&
       typeof parsed[0] === "string" &&
       typeof parsed[1] === "number" &&
-      typeof parsed[2] === "string"
+      typeof parsed[2] === "number" &&
+      typeof parsed[3] === "string"
     ) {
-      return [parsed[0], parsed[1], parsed[2]];
+      return [parsed[0], parsed[1], parsed[2], parsed[3]];
     }
     return null;
   } catch {
@@ -2146,7 +2149,7 @@ export class ScrobblDatabase {
         `
         ${JOINED_LOG_SELECT}
         ${recentLogsWhere}
-        ORDER BY l.logged_date DESC, l.logged_at DESC, l.id DESC
+        ORDER BY l.logged_date DESC, l.logged_at DESC, l.created_at DESC, l.id DESC
         LIMIT 12
         `,
       )
@@ -2404,18 +2407,11 @@ export class ScrobblDatabase {
     if (filters.cursor) {
       const decoded = decodeDiaryCursor(filters.cursor);
       if (decoded) {
-        const [cursorDate, cursorAt, cursorId] = decoded;
+        const [cursorDate, cursorAt, cursorCreatedAt, cursorId] = decoded;
         pageConditions.push(
-          "(l.logged_date < ? OR (l.logged_date = ? AND l.logged_at < ?) OR (l.logged_date = ? AND l.logged_at = ? AND l.id < ?))",
+          "(l.logged_date, l.logged_at, l.created_at, l.id) < (?, ?, ?, ?)",
         );
-        pageParams.push(
-          cursorDate,
-          cursorDate,
-          cursorAt,
-          cursorDate,
-          cursorAt,
-          cursorId,
-        );
+        pageParams.push(cursorDate, cursorAt, cursorCreatedAt, cursorId);
       }
     }
 
@@ -2428,7 +2424,7 @@ export class ScrobblDatabase {
         `
         ${JOINED_LOG_SELECT}
         ${pageWhere}
-        ORDER BY l.logged_date DESC, l.logged_at DESC, l.id DESC
+        ORDER BY l.logged_date DESC, l.logged_at DESC, l.created_at DESC, l.id DESC
         LIMIT ?
         `,
       )
@@ -2441,7 +2437,12 @@ export class ScrobblDatabase {
     let nextCursor: string | null = null;
     if (hasMore && entries.length > 0) {
       const last = entries[entries.length - 1];
-      nextCursor = encodeDiaryCursor(last.loggedDate, last.loggedAt, last.id);
+      nextCursor = encodeDiaryCursor(
+        last.loggedDate,
+        last.loggedAt,
+        last.createdAt,
+        last.id,
+      );
     }
 
     // Group entries by loggedDate preserving descending order
@@ -2513,6 +2514,7 @@ export class ScrobblDatabase {
       .orderBy(
         desc(schema.consumptionLogs.loggedAt),
         desc(schema.consumptionLogs.createdAt),
+        desc(schema.consumptionLogs.id),
       )
       .all();
 
@@ -2604,7 +2606,7 @@ export class ScrobblDatabase {
         `
         ${JOINED_LOG_SELECT}
         ${where}
-        ORDER BY l.logged_at DESC, l.id DESC
+        ORDER BY l.logged_at DESC, l.created_at DESC, l.id DESC
         LIMIT ?
         `,
       )
@@ -2625,7 +2627,11 @@ export class ScrobblDatabase {
     const logRows = this.db
       .select()
       .from(schema.consumptionLogs)
-      .orderBy(desc(schema.consumptionLogs.loggedAt))
+      .orderBy(
+        desc(schema.consumptionLogs.loggedAt),
+        desc(schema.consumptionLogs.createdAt),
+        desc(schema.consumptionLogs.id),
+      )
       .all();
 
     const musicRows = this.db

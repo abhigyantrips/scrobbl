@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/server/app.js";
 import { generateApiToken } from "../src/server/auth.js";
+import {
+  dateStringToTimestampMs,
+  formatDateInTimezone,
+  resolveLogTimestamps,
+} from "../src/server/dates.js";
 import * as schema from "../src/server/schema.js";
 import type { FetchLike } from "../src/server/providers/index.js";
 
@@ -1801,4 +1806,235 @@ test("anime & TV episode baselining: covers prior episodes without double-counti
   assert.equal(clearTv.json().baselineEpisodes, null);
   assert.equal(clearTv.json().baselineSeason, null);
   assert.equal(clearTv.json().baselineEpisode, null);
+});
+
+test("same-day logs preserve creation order in overview, diary pagination, and feeds", async (t) => {
+  const dir = makeTempDir();
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "Asia/Kolkata",
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const item = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "anilist",
+    externalId: "21",
+    title: "ONE PIECE",
+    runtimeMinutes: 24,
+  });
+
+  // Insert 4 same-day logs with identical loggedDate & loggedAt (local noon),
+  // distinct createdAt, and intentionally adversarial UUIDs so ordering by id DESC
+  // would scramble them.
+  const sameDate = "2026-12-23";
+  const sameNoon = dateStringToTimestampMs(sameDate, "Asia/Kolkata");
+  const baseCreated = Date.UTC(2026, 11, 23, 14, 0, 0);
+  const fixtures = [
+    { id: "ffff-ep-1022", epStart: 1022, epEnd: 1022, createdAt: baseCreated + 1_000 },
+    { id: "eeee-ep-1023-1024", epStart: 1023, epEnd: 1024, createdAt: baseCreated + 2_000 },
+    { id: "0001-ep-1025", epStart: 1025, epEnd: 1025, createdAt: baseCreated + 3_000 },
+    { id: "0000-ep-1026", epStart: 1026, epEnd: 1026, createdAt: baseCreated + 4_000 },
+  ];
+
+  for (const row of fixtures) {
+    app.scrobblDb.db
+      .insert(schema.consumptionLogs)
+      .values({
+        id: row.id,
+        itemId: item.id,
+        kind: "anime",
+        loggedAt: sameNoon,
+        loggedDate: sameDate,
+        durationMinutes: (row.epEnd - row.epStart + 1) * 24,
+        progressPercent: null,
+        season: null,
+        epStart: row.epStart,
+        epEnd: row.epEnd,
+        pageStart: null,
+        pageEnd: null,
+        pagesRead: null,
+        rating: null,
+        note: null,
+        tagsJson: "[]",
+        source: "manual",
+        createdAt: row.createdAt,
+        updatedAt: row.createdAt,
+      })
+      .run();
+  }
+
+  const expectedOrder = [
+    "0000-ep-1026",
+    "0001-ep-1025",
+    "eeee-ep-1023-1024",
+    "ffff-ep-1022",
+  ];
+
+  // Overview recentLogs
+  const overviewRes = await app.inject({
+    url: "/api/v1/overview?range=all",
+    headers: { cookie },
+  });
+  assert.equal(overviewRes.statusCode, 200);
+  assert.deepEqual(
+    overviewRes.json().recentLogs.map((entry: { id: string }) => entry.id),
+    expectedOrder,
+  );
+
+  // Diary full page
+  const diaryRes = await app.inject({
+    url: "/api/v1/diary?limit=10",
+    headers: { cookie },
+  });
+  assert.equal(diaryRes.statusCode, 200);
+  assert.deepEqual(
+    diaryRes
+      .json()
+      .days.flatMap((d: { entries: { id: string }[] }) =>
+        d.entries.map((e) => e.id),
+      ),
+    expectedOrder,
+  );
+
+  // Diary cursor pagination splitting across tied logged_date & logged_at
+  const p1 = (
+    await app.inject({ url: "/api/v1/diary?limit=2", headers: { cookie } })
+  ).json();
+  assert.deepEqual(
+    p1.days.flatMap((d: { entries: { id: string }[] }) =>
+      d.entries.map((e) => e.id),
+    ),
+    expectedOrder.slice(0, 2),
+  );
+  assert.ok(p1.nextCursor);
+
+  const p2 = (
+    await app.inject({
+      url: `/api/v1/diary?limit=2&cursor=${encodeURIComponent(p1.nextCursor)}`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.deepEqual(
+    p2.days.flatMap((d: { entries: { id: string }[] }) =>
+      d.entries.map((e) => e.id),
+    ),
+    expectedOrder.slice(2, 4),
+  );
+  assert.equal(p2.nextCursor, null);
+
+  // JSON feed
+  const feedRes = await app.inject({
+    url: "/api/v1/feed.json",
+    headers: { cookie },
+  });
+  assert.equal(feedRes.statusCode, 200);
+  assert.deepEqual(
+    feedRes.json().items.map((entry: { id: string }) => entry.id),
+    expectedOrder,
+  );
+});
+
+test("resolveLogTimestamps and POST/PATCH /api/logs use current time for today and preserve timestamp on same-day edits", async (t) => {
+  const fixedNow = Date.UTC(2026, 11, 24, 15, 30, 0); // 2026-12-24 21:00:00 IST
+  const tz = "Asia/Kolkata";
+  const today = formatDateInTimezone(fixedNow, tz);
+  assert.equal(today, "2026-12-24");
+
+  // New log for today with date-only input uses `now`
+  assert.deepEqual(resolveLogTimestamps({ loggedDate: today }, tz, undefined, fixedNow), {
+    loggedAt: fixedNow,
+    loggedDate: today,
+  });
+
+  // New backdated log uses local noon
+  assert.deepEqual(
+    resolveLogTimestamps({ loggedDate: "2026-12-22" }, tz, undefined, fixedNow),
+    {
+      loggedAt: dateStringToTimestampMs("2026-12-22", tz),
+      loggedDate: "2026-12-22",
+    },
+  );
+
+  // Editing a log while keeping the same loggedDate preserves existing loggedAt
+  const earlierToday = fixedNow - 3_600_000;
+  assert.deepEqual(
+    resolveLogTimestamps(
+      { loggedDate: today },
+      tz,
+      { loggedAt: earlierToday, loggedDate: today },
+      fixedNow,
+    ),
+    { loggedAt: earlierToday, loggedDate: today },
+  );
+
+  // Editing a backdated log to today sets loggedAt to `now`
+  assert.deepEqual(
+    resolveLogTimestamps(
+      { loggedDate: today },
+      tz,
+      { loggedAt: dateStringToTimestampMs("2026-12-22", tz), loggedDate: "2026-12-22" },
+      fixedNow,
+    ),
+    { loggedAt: fixedNow, loggedDate: today },
+  );
+
+  // End-to-end check through POST /api/logs and PATCH /api/logs/:id
+  const dir = makeTempDir();
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: tz,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const beforeCreate = Date.now();
+  const currentToday = formatDateInTimezone(beforeCreate, tz);
+  const createRes = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      item: { kind: "anime", provider: "manual", title: "ONE PIECE" },
+      loggedDate: currentToday,
+      epStart: 1027,
+      epEnd: 1027,
+    },
+  });
+  const afterCreate = Date.now();
+  assert.equal(createRes.statusCode, 201);
+  const created = createRes.json();
+  assert.equal(created.loggedDate, currentToday);
+  assert.ok(
+    created.loggedAt >= beforeCreate && created.loggedAt <= afterCreate,
+    "Logging for today should record the current timestamp instead of local noon",
+  );
+
+  // Wait briefly and edit note while sending unchanged loggedDate — loggedAt must stay unchanged
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  const patchRes = await app.inject({
+    method: "PATCH",
+    url: `/api/logs/${created.id}`,
+    headers: { cookie },
+    payload: {
+      loggedDate: currentToday,
+      note: "Great episode",
+    },
+  });
+  assert.equal(patchRes.statusCode, 200);
+  assert.equal(patchRes.json().loggedAt, created.loggedAt);
+  assert.equal(patchRes.json().note, "Great episode");
 });
