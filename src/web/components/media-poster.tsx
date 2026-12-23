@@ -49,7 +49,7 @@ export function MediaPoster({
   src?: string | null;
   alt: string;
   kind: MediaKind | "music";
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "2xs" | "xs" | "sm" | "md" | "lg";
   square?: boolean;
   className?: string;
 }) {
@@ -61,12 +61,14 @@ export function MediaPoster({
 
   const dims = square
     ? {
+        "2xs": "h-7 w-7",
         xs: "h-9 w-9",
         sm: "h-11 w-11",
         md: "h-14 w-14",
         lg: "h-24 w-24",
       }[size]
     : {
+        "2xs": "h-[34px] w-6",
         xs: "h-11 w-8",
         sm: "h-14 w-10",
         md: "h-20 w-14",
@@ -86,7 +88,10 @@ export function MediaPoster({
         )}
         aria-label={alt}
       >
-        <KindIcon kind={kind} size={size === "lg" ? 28 : 16} />
+        <KindIcon
+          kind={kind}
+          size={size === "lg" ? 28 : size === "2xs" ? 13 : 16}
+        />
       </div>
     );
   }

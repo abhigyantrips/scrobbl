@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, StarIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -21,18 +21,17 @@ import {
   formatClockTime,
   formatDuration,
   formatHoursCompact,
-  formatLogUnit,
   formatShortDate,
   formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
+import { DiaryLedger, groupLogsByDate } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
 import { KindIcon, MediaPoster } from "@/components/media-poster";
 import { NowPlayingStrip } from "@/components/now-playing-bar";
 import { RangeSwitcher } from "@/components/range-switcher";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -124,6 +123,11 @@ export function OverviewPage() {
   });
 
   const isRangeLoading = isPlaceholderData && isFetching;
+
+  const recentDiaryDays = useMemo(() => {
+    if (!data) return [];
+    return groupLogsByDate(data.recentLogs.slice(0, 10));
+  }, [data]);
 
   const recentPosters = useMemo(() => {
     if (!data) return [] as MediaItem[];
@@ -384,7 +388,7 @@ export function OverviewPage() {
             </Link>
           </CardHeader>
           <CardContent>
-            {data.recentLogs.length === 0 ? (
+            {recentDiaryDays.length === 0 ? (
               <Empty
                 text="No diary entries yet."
                 action={
@@ -395,52 +399,7 @@ export function OverviewPage() {
                 }
               />
             ) : (
-              <ul className="divide-y divide-border">
-                {data.recentLogs.slice(0, 8).map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex items-center gap-3.5 py-3 first:pt-0 last:pb-0"
-                  >
-                    <Link
-                      to="/item/$id"
-                      params={{ id: entry.itemId }}
-                      className="shrink-0"
-                    >
-                      <MediaPoster
-                        src={entry.item.posterUrl}
-                        alt={entry.item.title}
-                        kind={entry.kind}
-                        size="xs"
-                      />
-                    </Link>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          to="/item/$id"
-                          params={{ id: entry.itemId }}
-                          className="truncate text-sm font-medium text-foreground hover:underline"
-                        >
-                          {entry.item.title}
-                        </Link>
-                        {entry.rating != null ? (
-                          <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
-                            <HugeiconsIcon icon={StarIcon} size={13} />
-                            {entry.rating}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge className={MEDIA_KIND_COLORS[entry.kind].badge}>
-                          {formatLogUnit(entry)}
-                        </Badge>
-                        <span className="text-sm text-muted-foreground tabular-nums">
-                          {formatShortDate(entry.loggedDate)}
-                        </span>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <DiaryLedger days={recentDiaryDays} variant="compact" />
             )}
           </CardContent>
         </Card>

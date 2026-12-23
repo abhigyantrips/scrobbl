@@ -179,6 +179,20 @@ export function formatDiaryDayHeading(dateStr: string): string {
   }).format(date);
 }
 
+export function formatLedgerDayHeading(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const currentYear = new Date().getFullYear();
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(y !== currentYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  }).format(date);
+}
+
 export function formatShortDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
