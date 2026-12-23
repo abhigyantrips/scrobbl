@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  GAME_SYNC_PLATFORMS,
   MEDIA_KINDS,
   MEDIA_PROVIDERS,
   TIME_RANGES,
@@ -136,9 +137,25 @@ export const updateItemSchema = z.object({
   baselineSeason: z.number().int().min(1).max(500).nullable().optional(),
   baselineEpisode: z.number().int().min(0).max(100_000).nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+  ignored: z.boolean().optional(),
   resetFields: z.array(overrideResetFieldSchema).max(10).optional(),
   resetAll: z.boolean().optional(),
 });
+
+export const ignoreItemSchema = z
+  .object({
+    itemId: z.string().trim().min(1).optional(),
+    item: mediaItemInputSchema.optional(),
+    gameSync: z
+      .object({
+        platform: z.enum(GAME_SYNC_PLATFORMS),
+        externalGameId: z.string().trim().min(1).max(200),
+      })
+      .optional(),
+  })
+  .refine((data) => Boolean(data.itemId || data.item || data.gameSync), {
+    message: "Either itemId, item, or gameSync is required",
+  });
 
 export const searchQuerySchema = z.object({
   kind: mediaKindSchema,
@@ -170,6 +187,7 @@ export const updateSettingsSchema = z.object({
     .optional(),
   bio: z.string().trim().max(300).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
+  hideIgnoredItems: z.boolean().optional(),
 });
 
 export const epicConnectSchema = z.object({

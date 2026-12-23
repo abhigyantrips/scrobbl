@@ -271,6 +271,13 @@ export function registerReadApiRoutes(
     ]);
   };
 
+  const isTokenRequest = (request: FastifyRequest): boolean =>
+    request.authContext?.kind !== "admin";
+
+  const shouldExcludeIgnored = (request: FastifyRequest): boolean =>
+    isTokenRequest(request) ||
+    db.getProfileSettings(defaultTimezone).hideIgnoredItems;
+
   app.get<{ Params: { filename: string } }>(
     "/api/v1/posters/:filename",
     { preHandler: guards.requireRead },
@@ -302,7 +309,9 @@ export function registerReadApiRoutes(
     { preHandler: guards.requireRead },
     async (request, reply) => {
       await ensureIgdbMetadataBackfilled();
-      const raw = db.getNowPlaying();
+      const raw = db.getNowPlaying(Date.now(), {
+        excludeIgnored: shouldExcludeIgnored(request),
+      });
       const payload =
         request.headers.authorization && raw.game?.posterUrl
           ? {
@@ -331,7 +340,9 @@ export function registerReadApiRoutes(
     async (request, reply) => {
       const { range } = overviewQuerySchema.parse(request.query);
       await ensureReadMetadataBackfilled();
-      const raw = db.getOverview(range, defaultTimezone);
+      const raw = db.getOverview(range, defaultTimezone, Date.now(), {
+        excludeIgnored: shouldExcludeIgnored(request),
+      });
       const payload = request.headers.authorization
         ? {
             ...raw,
@@ -381,6 +392,7 @@ export function registerReadApiRoutes(
         to: query.to,
         cursor: query.cursor,
         limit: query.limit,
+        excludeIgnored: shouldExcludeIgnored(request),
       });
       const payload = request.headers.authorization
         ? {
@@ -431,7 +443,7 @@ export function registerReadApiRoutes(
     async (request, reply) => {
       await ensureReadMetadataBackfilled();
       const raw = db.getItemDetail(request.params.id);
-      if (!raw) {
+      if (!raw || (isTokenRequest(request) && raw.item.ignored)) {
         return reply.code(404).send({ error: "Item not found" });
       }
       const payload = request.headers.authorization
@@ -456,7 +468,9 @@ export function registerReadApiRoutes(
       await ensureReadMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
-      const logs = db.getRecentLogsForFeed(50);
+      const logs = db.getRecentLogsForFeed(50, {
+        excludeIgnored: shouldExcludeIgnored(request),
+      });
 
       const feed = {
         version: "https://jsonfeed.org/version/1.1",
@@ -509,7 +523,9 @@ export function registerReadApiRoutes(
       await ensureReadMetadataBackfilled();
       const origin = resolveOrigin(request, publicOrigin);
       const profile = db.getProfileSettings(defaultTimezone);
-      const logs = db.getRecentLogsForFeed(50);
+      const logs = db.getRecentLogsForFeed(50, {
+        excludeIgnored: shouldExcludeIgnored(request),
+      });
       const updatedIso =
         logs.length > 0
           ? new Date(logs[0].loggedAt).toISOString()

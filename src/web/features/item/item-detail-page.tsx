@@ -7,6 +7,8 @@ import {
   Delete02Icon,
   Edit02Icon,
   StarIcon,
+  ViewIcon,
+  ViewOffIcon,
 } from "@hugeicons/core-free-icons";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { OverrideResetField } from "../../../shared/validation";
@@ -114,6 +116,13 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
     mutationFn: (logId: string) => deleteLog(logId),
     onSuccess: async () => {
       setConfirmDeleteId(null);
+      await invalidateMediaQueries(queryClient, itemId);
+    },
+  });
+
+  const toggleIgnoreMutation = useMutation({
+    mutationFn: (ignored: boolean) => updateMediaItem(itemId, { ignored }),
+    onSuccess: async () => {
       await invalidateMediaQueries(queryClient, itemId);
     },
   });
@@ -431,6 +440,12 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                 <Badge className={MEDIA_KIND_COLORS[item.kind].badge}>
                   {MEDIA_KIND_SINGULAR[item.kind]}
                 </Badge>
+                {item.ignored ? (
+                  <Badge variant="secondary">
+                    <HugeiconsIcon icon={ViewOffIcon} size={13} />
+                    Ignored
+                  </Badge>
+                ) : null}
                 {item.year ? (
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {item.year}
@@ -521,6 +536,21 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               <Button variant="outline" onClick={openMetadataModal}>
                 <HugeiconsIcon icon={Edit02Icon} size={15} />
                 Edit metadata
+              </Button>
+              <Button
+                variant="outline"
+                disabled={toggleIgnoreMutation.isPending}
+                onClick={() => toggleIgnoreMutation.mutate(!item.ignored)}
+              >
+                <HugeiconsIcon
+                  icon={item.ignored ? ViewIcon : ViewOffIcon}
+                  size={15}
+                />
+                {toggleIgnoreMutation.isPending
+                  ? "Saving…"
+                  : item.ignored
+                    ? "Un-ignore"
+                    : "Ignore"}
               </Button>
             </div>
           </div>

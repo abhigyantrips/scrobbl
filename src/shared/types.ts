@@ -92,6 +92,7 @@ export type MediaItem = {
   externalUrl: string | null;
   metadata: Record<string, unknown> | null;
   overrides: MediaItemOverrides | null;
+  ignored: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -138,6 +139,7 @@ export type SearchResultItem = {
   baselineEpisodes?: number | null;
   baselineSeason?: number | null;
   baselineEpisode?: number | null;
+  ignored?: boolean;
   metadata: Record<string, unknown> | null;
 };
 
@@ -174,6 +176,27 @@ export type ProfileSettings = {
   username: string;
   bio: string;
   timezone: string;
+  hideIgnoredItems: boolean;
+};
+
+export type IgnoredMediaItemSummary = {
+  item: MediaItem;
+  logCount: number;
+  lastLoggedAt: number | null;
+};
+
+export type TrackedGameCandidate = {
+  platform: GameSyncPlatform;
+  externalGameId: string;
+  itemId: string | null;
+  gameName: string;
+  playtimeMinutes: number;
+  lastPlayedAt: number | null;
+};
+
+export type IgnoredItemsResponse = {
+  items: IgnoredMediaItemSummary[];
+  trackedGames: TrackedGameCandidate[];
 };
 
 export type ProviderHealthEntry = {

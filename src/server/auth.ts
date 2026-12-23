@@ -169,6 +169,12 @@ export type AuthContext =
   | { kind: "admin" }
   | { kind: "token"; token: ApiTokenRow };
 
+declare module "fastify" {
+  interface FastifyRequest {
+    authContext?: AuthContext;
+  }
+}
+
 export type AuthGuards = {
   requireAdmin: (
     request: FastifyRequest,
@@ -221,6 +227,7 @@ export function createAuthGuards(
     if (!isAllowedOrigin(request, options.publicOrigin)) {
       return reply.code(403).send({ error: "Origin not allowed" });
     }
+    request.authContext = { kind: "admin" };
   };
 
   const requireRead = async (
@@ -231,12 +238,14 @@ export function createAuthGuards(
       if (!isAllowedOrigin(request, options.publicOrigin)) {
         return reply.code(403).send({ error: "Origin not allowed" });
       }
+      request.authContext = { kind: "admin" };
       return;
     }
     const result = authenticateToken(request, ["read"]);
     if (!result.ok) {
       return reply.code(result.status).send({ error: result.error });
     }
+    request.authContext = { kind: "token", token: result.token };
   };
 
   const requireScrobble = async (
@@ -247,6 +256,7 @@ export function createAuthGuards(
     if (!result.ok) {
       return reply.code(result.status).send({ error: result.error });
     }
+    request.authContext = { kind: "token", token: result.token };
   };
 
   return {

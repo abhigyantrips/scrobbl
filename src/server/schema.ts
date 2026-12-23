@@ -36,6 +36,7 @@ export const mediaItems = sqliteTable(
     baselineEpisode: integer("baseline_episode"),
     metadataJson: text("metadata_json"),
     overridesJson: text("overrides_json"),
+    ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

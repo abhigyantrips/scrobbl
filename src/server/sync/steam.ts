@@ -144,7 +144,7 @@ export function createSteamSyncClient(options: {
       const state = db.getGameSyncState("steam", gameId);
       const item = state?.itemId
         ? db.getMediaItemById(state.itemId)
-        : db.findMediaItemByExternal("manual", "game", `steam:${gameId}`);
+        : db.findMediaItemBySteamAppId(gameId);
       const sameGame =
         wasActiveSteam && current?.externalGameId === gameId;
 

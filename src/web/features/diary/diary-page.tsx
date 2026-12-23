@@ -11,6 +11,7 @@ import {
   Edit02Icon,
   Search01Icon,
   StarIcon,
+  ViewOffIcon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -35,6 +36,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export function DiaryPage() {
   const [kind, setKind] = useState<"all" | MediaKind>("all");
@@ -268,7 +274,7 @@ export function DiaryPage() {
 
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
                               <Link
                                 to="/item/$id"
                                 params={{ id: entry.itemId }}
@@ -276,6 +282,27 @@ export function DiaryPage() {
                               >
                                 {entry.item.title}
                               </Link>
+                              {entry.item.ignored ? (
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <span
+                                        tabIndex={0}
+                                        aria-label="Ignored — hidden from public API"
+                                        className="inline-flex items-center text-muted-foreground hover:text-foreground transition-colors cursor-default shrink-0"
+                                      />
+                                    }
+                                  >
+                                    <HugeiconsIcon
+                                      icon={ViewOffIcon}
+                                      size={15}
+                                    />
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    Ignored — hidden from public API
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : null}
                               {entry.item.year ? (
                                 <span className="text-sm text-muted-foreground tabular-nums">
                                   {entry.item.year}

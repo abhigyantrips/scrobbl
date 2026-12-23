@@ -1,0 +1,1 @@
+ALTER TABLE `media_items` ADD `ignored` integer DEFAULT false NOT NULL;

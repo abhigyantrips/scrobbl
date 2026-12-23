@@ -18,6 +18,8 @@ export async function invalidateMediaQueries(
     qc.invalidateQueries({ queryKey: ["overview"] }),
     qc.invalidateQueries({ queryKey: ["diary"] }),
     qc.invalidateQueries({ queryKey: ["now-playing"] }),
+    qc.invalidateQueries({ queryKey: ["ignored-items"] }),
+    qc.invalidateQueries({ queryKey: ["settings"] }),
   ];
   if (itemId) {
     tasks.push(qc.invalidateQueries({ queryKey: ["item", itemId] }));

@@ -1,7 +1,13 @@
 import type { FastifyInstance } from "fastify";
-import type { SearchResponse, SearchResultItem } from "../../shared/types.js";
+import type {
+  IgnoredItemsResponse,
+  MediaItem,
+  SearchResponse,
+  SearchResultItem,
+} from "../../shared/types.js";
 import {
   createLogSchema,
+  ignoreItemSchema,
   searchQuerySchema,
   updateItemSchema,
   updateLogSchema,
@@ -21,6 +27,7 @@ import {
   saveLocalPoster,
 } from "../posters.js";
 import type { MetadataProviders } from "../providers/index.js";
+import { steamCoverUrl } from "../sync/steam.js";
 
 export type LogRoutesOptions = {
   db: ScrobblDatabase;
@@ -93,6 +100,7 @@ export function registerLogRoutes(
         baselineEpisodes: item.baselineEpisodes,
         baselineSeason: item.baselineSeason,
         baselineEpisode: item.baselineEpisode,
+        ignored: item.ignored,
         metadata: item.metadata,
       }));
 
@@ -125,6 +133,7 @@ export function registerLogRoutes(
             baselineEpisodes: existingLocal.baselineEpisodes,
             baselineSeason: existingLocal.baselineSeason,
             baselineEpisode: existingLocal.baselineEpisode,
+            ignored: existingLocal.ignored,
             metadata: existingLocal.metadata,
           });
           continue;
@@ -187,6 +196,203 @@ export function registerLogRoutes(
         await deleteLocalPosterFile(postersDir, updated.removedLocalPoster);
       }
       return updated.item;
+    },
+  );
+
+  app.get(
+    "/api/ignored-items",
+    { preHandler: guards.requireAdmin },
+    async (): Promise<IgnoredItemsResponse> => ({
+      items: db.listIgnoredMediaItems(),
+      trackedGames: db.listUnignoredGameSyncStates(),
+    }),
+  );
+
+  app.post(
+    "/api/ignored-items",
+    { preHandler: guards.requireAdmin },
+    async (request, reply) => {
+      const body = ignoreItemSchema.parse(request.body);
+
+      if (body.itemId) {
+        const updated = db.setMediaItemIgnored(body.itemId, true);
+        if (!updated) {
+          return reply.code(404).send({ error: "Item not found" });
+        }
+        return { item: updated };
+      }
+
+      if (body.gameSync) {
+        const { platform, externalGameId } = body.gameSync;
+        const state = db.getGameSyncState(platform, externalGameId);
+        if (!state) {
+          return reply.code(404).send({ error: "Tracked game not found" });
+        }
+
+        let item: MediaItem | null = state.itemId
+          ? db.getMediaItemById(state.itemId)
+          : null;
+
+        if (!item) {
+          if (platform === "steam") {
+            item = db.findMediaItemBySteamAppId(externalGameId);
+            if (!item && providers.igdb.configured) {
+              try {
+                const igdbMatch =
+                  await providers.igdb.findGameBySteamAppId(externalGameId);
+                if (igdbMatch) {
+                  item = db.upsertMediaItem({
+                    kind: "game",
+                    provider: "igdb",
+                    externalId: igdbMatch.externalId,
+                    title: igdbMatch.title,
+                    subtitle: igdbMatch.subtitle,
+                    year: igdbMatch.year,
+                    posterUrl:
+                      igdbMatch.posterUrl ?? steamCoverUrl(externalGameId),
+                    metadata: {
+                      ...(igdbMatch.metadata ?? {}),
+                      steamAppId: externalGameId,
+                    },
+                  });
+                }
+              } catch {
+                // Fall back to Steam metadata
+              }
+            }
+            if (!item) {
+              item = db.upsertMediaItem({
+                kind: "game",
+                provider: "manual",
+                externalId: `steam:${externalGameId}`,
+                title: state.gameName || `Steam App ${externalGameId}`,
+                posterUrl: steamCoverUrl(externalGameId),
+                metadata: { steamAppId: externalGameId },
+              });
+            }
+          } else {
+            item = db.findMediaItemByEpicArtifactId(externalGameId);
+            if (
+              !item &&
+              providers.igdb.configured &&
+              state.gameName &&
+              state.gameName !== externalGameId
+            ) {
+              try {
+                const candidates = await providers.igdb.searchGames(
+                  state.gameName,
+                );
+                const exact =
+                  candidates.find(
+                    (c) =>
+                      c.title.toLowerCase() === state.gameName.toLowerCase(),
+                  ) ?? candidates[0];
+                if (exact) {
+                  item = db.upsertMediaItem({
+                    kind: "game",
+                    provider: "igdb",
+                    externalId: exact.externalId,
+                    title: exact.title,
+                    subtitle: exact.subtitle,
+                    year: exact.year,
+                    posterUrl: exact.posterUrl,
+                    metadata: {
+                      ...(exact.metadata ?? {}),
+                      epicArtifactId: externalGameId,
+                    },
+                  });
+                }
+              } catch {
+                // Fall back to manual item
+              }
+            }
+            if (!item) {
+              item = db.upsertMediaItem({
+                kind: "game",
+                provider: "manual",
+                externalId: `epic:${externalGameId}`,
+                title: state.gameName || externalGameId,
+                metadata: { epicArtifactId: externalGameId },
+              });
+            }
+          }
+        }
+
+        const now = Date.now();
+        db.upsertGameSyncState({
+          platform,
+          externalGameId,
+          itemId: item.id,
+          gameName: state.gameName,
+          lastPlaytimeMinutes: state.lastPlaytimeMinutes,
+          lastPlayedAt: state.lastPlayedAt,
+          syncedAt: state.syncedAt,
+        });
+        const ignoredItem = db.setMediaItemIgnored(item.id, true, now) ?? item;
+        return reply.code(201).send({ item: ignoredItem });
+      }
+
+      const inputItem = body.item!;
+      const existing = inputItem.externalId
+        ? db.findMediaItemByExternal(
+            inputItem.provider,
+            inputItem.kind,
+            inputItem.externalId,
+          )
+        : null;
+
+      let targetItem: MediaItem;
+      if (existing) {
+        targetItem = existing;
+      } else {
+        const enriched = await providers.enrichItemMetadata({
+          kind: inputItem.kind,
+          provider: inputItem.provider,
+          externalId: inputItem.externalId,
+          runtimeMinutes: inputItem.runtimeMinutes,
+          metadata: inputItem.metadata,
+        });
+        targetItem = db.upsertMediaItem({
+          kind: inputItem.kind,
+          provider: inputItem.provider,
+          externalId: inputItem.externalId,
+          title: inputItem.title,
+          subtitle:
+            inputItem.subtitle !== undefined
+              ? inputItem.subtitle?.trim() || null
+              : (enriched?.subtitle ?? null),
+          year: inputItem.year ?? enriched?.year ?? null,
+          posterUrl: inputItem.posterUrl ?? enriched?.posterUrl ?? null,
+          runtimeMinutes:
+            inputItem.runtimeMinutes ?? enriched?.runtimeMinutes ?? null,
+          pageCount: inputItem.pageCount ?? enriched?.pageCount ?? null,
+          episodeCount:
+            inputItem.episodeCount ?? enriched?.episodeCount ?? null,
+          metadata:
+            enriched?.metadata || inputItem.metadata
+              ? {
+                  ...(enriched?.metadata ?? {}),
+                  ...(inputItem.metadata ?? {}),
+                }
+              : null,
+        });
+      }
+
+      const ignoredItem =
+        db.setMediaItemIgnored(targetItem.id, true) ?? targetItem;
+      return reply.code(201).send({ item: ignoredItem });
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/ignored-items/:id",
+    { preHandler: guards.requireAdmin },
+    async (request, reply) => {
+      const updated = db.setMediaItemIgnored(request.params.id, false);
+      if (!updated) {
+        return reply.code(404).send({ error: "Item not found" });
+      }
+      return { item: updated };
     },
   );
 

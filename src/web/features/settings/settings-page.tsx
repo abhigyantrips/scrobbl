@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowRight01Icon,
   Copy01Icon,
   Download01Icon,
   Key01Icon,
@@ -9,6 +11,7 @@ import {
   RefreshIcon,
   Tick02Icon,
   Upload01Icon,
+  ViewOffIcon,
 } from "@hugeicons/core-free-icons";
 import {
   useEffect,
@@ -60,6 +63,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Combobox,
   ComboboxContent,
@@ -201,6 +205,14 @@ export function SettingsPage() {
       setProfileMessage(
         err instanceof Error ? err.message : "Failed to save profile",
       );
+    },
+  });
+
+  const toggleHideIgnored = useMutation({
+    mutationFn: (hideIgnoredItems: boolean) =>
+      updateSettings({ hideIgnoredItems }),
+    onSuccess: async () => {
+      await invalidateMediaQueries(queryClient);
     },
   });
 
@@ -552,7 +564,76 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* 2. API & Scrobble Tokens */}
+      {/* 2. Ignored Items & Visibility */}
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Ignored Items &amp; Visibility</CardTitle>
+            <CardDescription>
+              Keep logging specific titles while excluding them from public
+              endpoints and views
+            </CardDescription>
+          </div>
+          {settingsQuery.data ? (
+            <Badge variant="outline" className="tabular-nums">
+              {settingsQuery.data.ignoredCount} ignored
+            </Badge>
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-[var(--radius)] border border-border bg-background p-4">
+            <label className="flex items-start gap-3 cursor-pointer select-none">
+              <Checkbox
+                checked={Boolean(settingsQuery.data?.profile.hideIgnoredItems)}
+                disabled={
+                  settingsQuery.isLoading || toggleHideIgnored.isPending
+                }
+                onCheckedChange={(checked) =>
+                  toggleHideIgnored.mutate(Boolean(checked))
+                }
+                className="mt-0.5"
+              />
+              <span className="space-y-1">
+                <span className="block text-sm font-medium text-foreground">
+                  Hide ignored items across all views
+                </span>
+                <span className="block text-sm text-muted-foreground leading-relaxed">
+                  Hide ignored media items from Overview, Diary, and Now
+                  Playing. Ignored items are always hidden from the public Read
+                  API and feeds while still being logged in the background.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background p-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                Ignored Media Items
+              </p>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Add titles before auto-tracking picks them up, or restore
+                previously ignored items.
+              </p>
+            </div>
+            <Link
+              to="/settings/ignored"
+              data-slot="button"
+              data-variant="outline"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "shrink-0 hover:no-underline",
+              )}
+            >
+              <HugeiconsIcon icon={ViewOffIcon} size={15} />
+              Manage Ignored Items
+              <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 3. API & Scrobble Tokens */}
       <Card>
         <CardHeader>
           <div>

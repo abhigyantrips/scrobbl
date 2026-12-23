@@ -18,6 +18,7 @@ import type {
   GameLifetimeReference,
   GameNowPlayingInfo,
   GameSyncPlatform,
+  IgnoredMediaItemSummary,
   ItemDetailResponse,
   ItemSuggestionResponse,
   LogSource,
@@ -38,6 +39,7 @@ import type {
   TimeRange,
   TokenScope,
   TopGameStat,
+  TrackedGameCandidate,
 } from "../shared/types.js";
 import {
   formatDateInTimezone,
@@ -238,6 +240,7 @@ function resolveMediaItem(base: {
   baselineEpisode: number | null;
   metadataJson: string | null;
   overridesJson: string | null;
+  ignored: boolean | number;
   createdAt: number;
   updatedAt: number;
 }): MediaItem {
@@ -295,6 +298,7 @@ function resolveMediaItem(base: {
     }),
     metadata,
     overrides,
+    ignored: Boolean(base.ignored),
     createdAt: base.createdAt,
     updatedAt: base.updatedAt,
   };
@@ -367,6 +371,7 @@ type RawJoinedLogRow = {
   item_baseline_episode: number | null;
   item_metadata_json: string | null;
   item_overrides_json: string | null;
+  item_ignored: number;
   item_created_at: number;
   item_updated_at: number;
 };
@@ -409,6 +414,7 @@ const JOINED_LOG_SELECT = `
     i.baseline_episode AS item_baseline_episode,
     i.metadata_json AS item_metadata_json,
     i.overrides_json AS item_overrides_json,
+    i.ignored AS item_ignored,
     i.created_at AS item_created_at,
     i.updated_at AS item_updated_at
   FROM consumption_logs l
@@ -434,6 +440,7 @@ function mapJoinedLogRow(row: RawJoinedLogRow): ConsumptionLogWithItem {
     baselineEpisode: row.item_baseline_episode,
     metadataJson: row.item_metadata_json,
     overridesJson: row.item_overrides_json,
+    ignored: Boolean(row.item_ignored),
     createdAt: row.item_created_at,
     updatedAt: row.item_updated_at,
   });
@@ -528,6 +535,7 @@ export type UpdateMediaItemPatch = {
   baselineSeason?: number | null;
   baselineEpisode?: number | null;
   metadata?: Record<string, unknown> | null;
+  ignored?: boolean;
   resetFields?: OverrideResetField[];
   resetAll?: boolean;
 };
@@ -559,6 +567,7 @@ export type DiaryFilterOptions = {
   to?: string;
   cursor?: string;
   limit: number;
+  excludeIgnored?: boolean;
 };
 
 export class ScrobblDatabase {
@@ -705,6 +714,7 @@ export class ScrobblDatabase {
       username: stored?.username?.trim() || "owner",
       bio: stored?.bio ?? "",
       timezone: resolveTimezone(stored?.timezone || defaultTimezone),
+      hideIgnoredItems: Boolean(stored?.hideIgnoredItems),
     };
   }
 
@@ -721,6 +731,10 @@ export class ScrobblDatabase {
       timezone: patch.timezone
         ? resolveTimezone(patch.timezone)
         : current.timezone,
+      hideIgnoredItems:
+        patch.hideIgnoredItems !== undefined
+          ? Boolean(patch.hideIgnoredItems)
+          : current.hideIgnoredItems,
     };
     this.setSetting("profile", next, now);
     return next;
@@ -818,6 +832,7 @@ export class ScrobblDatabase {
       baseline_episode: number | null;
       metadata_json: string | null;
       overrides_json: string | null;
+      ignored: number;
       created_at: number;
       updated_at: number;
     }[];
@@ -841,6 +856,7 @@ export class ScrobblDatabase {
         baselineEpisode: row.baseline_episode,
         metadataJson: row.metadata_json,
         overridesJson: row.overrides_json,
+        ignored: Boolean(row.ignored),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       }),
@@ -912,6 +928,7 @@ export class ScrobblDatabase {
       baselineEpisode: null,
       metadataJson: input.metadata ? JSON.stringify(input.metadata) : null,
       overridesJson: null,
+      ignored: false,
       createdAt: now,
       updatedAt: now,
     };
@@ -1039,6 +1056,7 @@ export class ScrobblDatabase {
             : null
           : existing.metadataJson,
       overridesJson: serializeOverrides(nextOverrides),
+      ignored: patch.ignored !== undefined ? patch.ignored : existing.ignored,
       updatedAt: now,
     };
 
@@ -1060,6 +1078,281 @@ export class ScrobblDatabase {
     now = Date.now(),
   ): MediaItem | null {
     return this.applyMediaItemOverrides(id, patch, now)?.item ?? null;
+  }
+
+  setMediaItemIgnored(
+    id: string,
+    ignored: boolean,
+    now = Date.now(),
+  ): MediaItem | null {
+    const existing = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(eq(schema.mediaItems.id, id))
+      .get();
+    if (!existing) return null;
+
+    if (existing.ignored === ignored) {
+      return mapMediaItemRow(existing);
+    }
+
+    const next = {
+      ignored,
+      updatedAt: now,
+    };
+    this.db
+      .update(schema.mediaItems)
+      .set(next)
+      .where(eq(schema.mediaItems.id, id))
+      .run();
+    return mapMediaItemRow({ ...existing, ...next });
+  }
+
+  countIgnoredMediaItems(): number {
+    const row = this.sqlite
+      .prepare("SELECT COUNT(*) AS count FROM media_items WHERE ignored = 1")
+      .get() as { count: number };
+    return row.count;
+  }
+
+  listIgnoredMediaItems(): IgnoredMediaItemSummary[] {
+    const rows = this.sqlite
+      .prepare(
+        `
+        SELECT
+          i.*,
+          COUNT(l.id) AS log_count,
+          MAX(l.logged_at) AS last_logged_at
+        FROM media_items i
+        LEFT JOIN consumption_logs l ON l.item_id = i.id
+        WHERE i.ignored = 1
+        GROUP BY i.id
+        ORDER BY i.updated_at DESC, i.title ASC
+        `,
+      )
+      .all() as {
+      id: string;
+      kind: MediaKind;
+      provider: MediaProvider;
+      external_id: string;
+      title: string;
+      subtitle: string | null;
+      year: number | null;
+      poster_url: string | null;
+      local_poster: string | null;
+      runtime_minutes: number | null;
+      page_count: number | null;
+      episode_count: number | null;
+      baseline_episodes: number | null;
+      baseline_season: number | null;
+      baseline_episode: number | null;
+      metadata_json: string | null;
+      overrides_json: string | null;
+      ignored: number;
+      created_at: number;
+      updated_at: number;
+      log_count: number;
+      last_logged_at: number | null;
+    }[];
+
+    return rows.map((row) => ({
+      item: resolveMediaItem({
+        id: row.id,
+        kind: row.kind,
+        provider: row.provider,
+        externalId: row.external_id,
+        title: row.title,
+        subtitle: row.subtitle,
+        year: row.year,
+        posterUrl: row.poster_url,
+        localPoster: row.local_poster,
+        runtimeMinutes: row.runtime_minutes,
+        pageCount: row.page_count,
+        episodeCount: row.episode_count,
+        baselineEpisodes: row.baseline_episodes,
+        baselineSeason: row.baseline_season,
+        baselineEpisode: row.baseline_episode,
+        metadataJson: row.metadata_json,
+        overridesJson: row.overrides_json,
+        ignored: Boolean(row.ignored),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }),
+      logCount: row.log_count,
+      lastLoggedAt: row.last_logged_at,
+    }));
+  }
+
+  listUnignoredGameSyncStates(): TrackedGameCandidate[] {
+    const rows = this.sqlite
+      .prepare(
+        `
+        SELECT
+          g.platform AS platform,
+          g.external_game_id AS external_game_id,
+          g.item_id AS item_id,
+          g.game_name AS game_name,
+          g.last_playtime_minutes AS last_playtime_minutes,
+          g.last_played_at AS last_played_at
+        FROM game_sync_state g
+        LEFT JOIN media_items i ON i.id = g.item_id
+        WHERE g.item_id IS NULL OR COALESCE(i.ignored, 0) = 0
+        ORDER BY COALESCE(g.last_played_at, 0) DESC, g.last_playtime_minutes DESC, g.game_name ASC
+        `,
+      )
+      .all() as {
+      platform: GameSyncPlatform;
+      external_game_id: string;
+      item_id: string | null;
+      game_name: string;
+      last_playtime_minutes: number;
+      last_played_at: number | null;
+    }[];
+
+    return rows.map((row) => ({
+      platform: row.platform,
+      externalGameId: row.external_game_id,
+      itemId: row.item_id,
+      gameName: row.game_name,
+      playtimeMinutes: row.last_playtime_minutes,
+      lastPlayedAt: row.last_played_at,
+    }));
+  }
+
+  findMediaItemBySteamAppId(appId: string): MediaItem | null {
+    const byManual = this.findMediaItemByExternal(
+      "manual",
+      "game",
+      `steam:${appId}`,
+    );
+    if (byManual) return byManual;
+
+    const row = this.sqlite
+      .prepare(
+        `
+        SELECT *
+        FROM media_items
+        WHERE kind = 'game'
+          AND json_extract(metadata_json, '$.steamAppId') = ?
+        LIMIT 1
+        `,
+      )
+      .get(appId) as
+      | {
+          id: string;
+          kind: MediaKind;
+          provider: MediaProvider;
+          external_id: string;
+          title: string;
+          subtitle: string | null;
+          year: number | null;
+          poster_url: string | null;
+          local_poster: string | null;
+          runtime_minutes: number | null;
+          page_count: number | null;
+          episode_count: number | null;
+          baseline_episodes: number | null;
+          baseline_season: number | null;
+          baseline_episode: number | null;
+          metadata_json: string | null;
+          overrides_json: string | null;
+          ignored: number;
+          created_at: number;
+          updated_at: number;
+        }
+      | undefined;
+
+    if (!row) return null;
+    return resolveMediaItem({
+      id: row.id,
+      kind: row.kind,
+      provider: row.provider,
+      externalId: row.external_id,
+      title: row.title,
+      subtitle: row.subtitle,
+      year: row.year,
+      posterUrl: row.poster_url,
+      localPoster: row.local_poster,
+      runtimeMinutes: row.runtime_minutes,
+      pageCount: row.page_count,
+      episodeCount: row.episode_count,
+      baselineEpisodes: row.baseline_episodes,
+      baselineSeason: row.baseline_season,
+      baselineEpisode: row.baseline_episode,
+      metadataJson: row.metadata_json,
+      overridesJson: row.overrides_json,
+      ignored: Boolean(row.ignored),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    });
+  }
+
+  findMediaItemByEpicArtifactId(artifactId: string): MediaItem | null {
+    const byManual = this.findMediaItemByExternal(
+      "manual",
+      "game",
+      `epic:${artifactId}`,
+    );
+    if (byManual) return byManual;
+
+    const row = this.sqlite
+      .prepare(
+        `
+        SELECT *
+        FROM media_items
+        WHERE kind = 'game'
+          AND json_extract(metadata_json, '$.epicArtifactId') = ?
+        LIMIT 1
+        `,
+      )
+      .get(artifactId) as
+      | {
+          id: string;
+          kind: MediaKind;
+          provider: MediaProvider;
+          external_id: string;
+          title: string;
+          subtitle: string | null;
+          year: number | null;
+          poster_url: string | null;
+          local_poster: string | null;
+          runtime_minutes: number | null;
+          page_count: number | null;
+          episode_count: number | null;
+          baseline_episodes: number | null;
+          baseline_season: number | null;
+          baseline_episode: number | null;
+          metadata_json: string | null;
+          overrides_json: string | null;
+          ignored: number;
+          created_at: number;
+          updated_at: number;
+        }
+      | undefined;
+
+    if (!row) return null;
+    return resolveMediaItem({
+      id: row.id,
+      kind: row.kind,
+      provider: row.provider,
+      externalId: row.external_id,
+      title: row.title,
+      subtitle: row.subtitle,
+      year: row.year,
+      posterUrl: row.poster_url,
+      localPoster: row.local_poster,
+      runtimeMinutes: row.runtime_minutes,
+      pageCount: row.page_count,
+      episodeCount: row.episode_count,
+      baselineEpisodes: row.baseline_episodes,
+      baselineSeason: row.baseline_season,
+      baselineEpisode: row.baseline_episode,
+      metadataJson: row.metadata_json,
+      overridesJson: row.overrides_json,
+      ignored: Boolean(row.ignored),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    });
   }
 
   setMediaItemBaseline(
@@ -1492,7 +1785,10 @@ export class ScrobblDatabase {
     return base;
   }
 
-  getNowPlaying(now = Date.now()): NowPlayingResponse {
+  getNowPlaying(
+    now = Date.now(),
+    options?: { excludeIgnored?: boolean },
+  ): NowPlayingResponse {
     const musicRow = this.db
       .select()
       .from(schema.musicNowPlaying)
@@ -1518,17 +1814,33 @@ export class ScrobblDatabase {
       .where(eq(schema.gameNowPlaying.id, 1))
       .get();
 
-    const linkedGameItem =
-      gameRow && gameRow.active && gameRow.itemId
-        ? this.getMediaItemById(gameRow.itemId)
-        : null;
+    let linkedGameItem: MediaItem | null = null;
+    if (gameRow && gameRow.active) {
+      if (gameRow.itemId) {
+        linkedGameItem = this.getMediaItemById(gameRow.itemId);
+      } else if (gameRow.externalGameId) {
+        if (gameRow.platform === "steam") {
+          linkedGameItem = this.findMediaItemBySteamAppId(
+            gameRow.externalGameId,
+          );
+        } else if (gameRow.platform === "epic") {
+          linkedGameItem = this.findMediaItemByEpicArtifactId(
+            gameRow.externalGameId,
+          );
+        }
+      }
+    }
+
+    const suppressGame = Boolean(
+      options?.excludeIgnored && linkedGameItem?.ignored,
+    );
 
     const game: GameNowPlayingInfo | null =
-      gameRow && gameRow.active
+      gameRow && gameRow.active && !suppressGame
         ? {
             platform: gameRow.platform,
             externalGameId: gameRow.externalGameId,
-            itemId: gameRow.itemId,
+            itemId: linkedGameItem?.id ?? gameRow.itemId,
             gameName: linkedGameItem ? linkedGameItem.title : gameRow.gameName,
             posterUrl: linkedGameItem
               ? linkedGameItem.posterUrl
@@ -1585,14 +1897,24 @@ export class ScrobblDatabase {
     range: TimeRange,
     defaultTimezone = "Asia/Kolkata",
     now = Date.now(),
+    options?: { excludeIgnored?: boolean },
   ): OverviewResponse {
     const profile = this.getProfileSettings(defaultTimezone);
     const startDate = getRangeStartDate(range, profile.timezone, now);
     const todayDate = formatDateInTimezone(now, profile.timezone);
-    const nowPlaying = this.getNowPlaying(now);
+    const nowPlaying = this.getNowPlaying(now, options);
 
-    const logDateFilter = startDate ? "WHERE l.logged_date >= ?" : "";
-    const logDateParams = startDate ? [startDate] : [];
+    const logConditions: string[] = [];
+    const logDateParams: unknown[] = [];
+    if (startDate) {
+      logConditions.push("l.logged_date >= ?");
+      logDateParams.push(startDate);
+    }
+    if (options?.excludeIgnored) {
+      logConditions.push("COALESCE(i.ignored, 0) = 0");
+    }
+    const logDateFilter =
+      logConditions.length > 0 ? `WHERE ${logConditions.join(" AND ")}` : "";
 
     const kpiRows = this.sqlite
       .prepare(
@@ -1720,7 +2042,7 @@ export class ScrobblDatabase {
       }
     }
 
-    const dailyLogWhere = startDate ? "WHERE l.logged_date >= ?" : "";
+    const dailyLogWhere = logDateFilter;
     const dailyLogRows = this.sqlite
       .prepare(
         `
@@ -1818,7 +2140,7 @@ export class ScrobblDatabase {
     );
 
     // Recent media logs (last 12 in range, or overall when range = all)
-    const recentLogsWhere = startDate ? "WHERE l.logged_date >= ?" : "";
+    const recentLogsWhere = logDateFilter;
     const recentLogRows = this.sqlite
       .prepare(
         `
@@ -1832,9 +2154,8 @@ export class ScrobblDatabase {
     const recentLogs = recentLogRows.map(mapJoinedLogRow);
 
     // Top games by minutes played in range
-    const topGamesWhere = startDate
-      ? "WHERE l.kind = 'game' AND l.logged_date >= ?"
-      : "WHERE l.kind = 'game'";
+    const topGamesConditions = ["l.kind = 'game'", ...logConditions];
+    const topGamesWhere = `WHERE ${topGamesConditions.join(" AND ")}`;
     const topGameRows = this.sqlite
       .prepare(
         `
@@ -1869,6 +2190,7 @@ export class ScrobblDatabase {
       baseline_episode: number | null;
       metadata_json: string | null;
       overrides_json: string | null;
+      ignored: number;
       created_at: number;
       updated_at: number;
       total_minutes: number;
@@ -1895,6 +2217,7 @@ export class ScrobblDatabase {
         baselineEpisode: row.baseline_episode,
         metadataJson: row.metadata_json,
         overridesJson: row.overrides_json,
+        ignored: Boolean(row.ignored),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       }),
@@ -2056,6 +2379,9 @@ export class ScrobblDatabase {
       conditions.push("l.logged_date <= ?");
       params.push(filters.to);
     }
+    if (filters.excludeIgnored) {
+      conditions.push("i.ignored = 0");
+    }
 
     const baseWhere = conditions.length
       ? `WHERE ${conditions.join(" AND ")}`
@@ -2129,14 +2455,24 @@ export class ScrobblDatabase {
       group.entries.push(entry);
     }
 
+    const tagConditions: string[] = [];
+    const tagParams: unknown[] = [];
+    if (filters.kind !== "all") {
+      tagConditions.push("l.kind = ?");
+      tagParams.push(filters.kind);
+    }
+    if (filters.excludeIgnored) {
+      tagConditions.push("i.ignored = 0");
+    }
     const tagWhere =
-      filters.kind !== "all" ? "WHERE l.kind = ?" : "";
-    const tagParams = filters.kind !== "all" ? [filters.kind] : [];
+      tagConditions.length > 0 ? `WHERE ${tagConditions.join(" AND ")}` : "";
     const tagRows = this.sqlite
       .prepare(
         `
         SELECT DISTINCT j.value AS tag
-        FROM consumption_logs l, json_each(l.tags_json) j
+        FROM consumption_logs l
+        INNER JOIN media_items i ON i.id = l.item_id
+        JOIN json_each(l.tags_json) j
         ${tagWhere}
         ORDER BY j.value ASC
         `,
@@ -2258,11 +2594,16 @@ export class ScrobblDatabase {
     };
   }
 
-  getRecentLogsForFeed(limit = 50): ConsumptionLogWithItem[] {
+  getRecentLogsForFeed(
+    limit = 50,
+    options?: { excludeIgnored?: boolean },
+  ): ConsumptionLogWithItem[] {
+    const where = options?.excludeIgnored ? "WHERE i.ignored = 0" : "";
     const rows = this.sqlite
       .prepare(
         `
         ${JOINED_LOG_SELECT}
+        ${where}
         ORDER BY l.logged_at DESC, l.id DESC
         LIMIT ?
         `,

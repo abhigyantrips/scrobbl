@@ -47,6 +47,7 @@ export function registerAdminRoutes(
     async () => ({
       profile: db.getProfileSettings(defaultTimezone),
       providers: providers.getHealth(),
+      ignoredCount: db.countIgnoredMediaItems(),
     }),
   );
 

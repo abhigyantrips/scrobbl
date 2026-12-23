@@ -5,7 +5,9 @@ import type {
   ConsumptionLogWithItem,
   CreateTokenResponse,
   DiaryResponse,
+  GameSyncPlatform,
   GameSyncStatusResponse,
+  IgnoredItemsResponse,
   ItemDetailResponse,
   ItemSuggestionResponse,
   MediaItem,
@@ -212,6 +214,7 @@ export function updateMediaItem(
     baselineEpisodes: number | null;
     baselineSeason: number | null;
     baselineEpisode: number | null;
+    ignored: boolean;
     resetFields: OverrideResetField[];
     resetAll: boolean;
   }>,
@@ -219,6 +222,34 @@ export function updateMediaItem(
   return apiFetch(`/api/items/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export type IgnoreMediaItemPayload = {
+  itemId?: string;
+  item?: CreateLogPayload["item"];
+  gameSync?: {
+    platform: GameSyncPlatform;
+    externalGameId: string;
+  };
+};
+
+export function fetchIgnoredItems(): Promise<IgnoredItemsResponse> {
+  return apiFetch("/api/ignored-items");
+}
+
+export function ignoreMediaItem(
+  payload: IgnoreMediaItemPayload,
+): Promise<{ item: MediaItem }> {
+  return apiFetch("/api/ignored-items", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function unignoreMediaItem(id: string): Promise<{ item: MediaItem }> {
+  return apiFetch(`/api/ignored-items/${encodeURIComponent(id)}`, {
+    method: "DELETE",
   });
 }
 
@@ -253,6 +284,7 @@ export async function uploadMediaItemPoster(
 export function fetchSettings(): Promise<{
   profile: ProfileSettings;
   providers: ProviderHealthEntry[];
+  ignoredCount: number;
 }> {
   return apiFetch("/api/settings");
 }
