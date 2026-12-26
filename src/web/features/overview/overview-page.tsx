@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -31,6 +31,7 @@ import { DiaryLedger, groupLogsByDate } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
 import { KindIcon, MediaPoster } from "@/components/media-poster";
 import { NowPlayingStrip } from "@/components/now-playing-bar";
+import { PageLink } from "@/components/page-link";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -380,12 +381,9 @@ export function OverviewPage() {
               <CardTitle>Recent Diary</CardTitle>
               <CardDescription>Latest logged consumption</CardDescription>
             </div>
-            <Link
-              to="/diary"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              View full diary →
-            </Link>
+            <PageLink to="/diary" variant="card-action">
+              View full diary
+            </PageLink>
           </CardHeader>
           <CardContent>
             {recentDiaryDays.length === 0 ? (
@@ -457,12 +455,9 @@ export function OverviewPage() {
               <CardTitle>Music Snapshot</CardTitle>
               <CardDescription>Top artists & latest scrobbles</CardDescription>
             </div>
-            <Link
-              to="/music"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              Open music →
-            </Link>
+            <PageLink to="/music" variant="card-action">
+              Open music
+            </PageLink>
           </CardHeader>
           <CardContent>
             {data.musicSnapshot.recentListens.length === 0 &&
@@ -470,12 +465,13 @@ export function OverviewPage() {
               <Empty
                 text="No scrobbles yet. Connect a ListenBrainz scrobbler or import Spotify history in Settings."
                 action={
-                  <Link
+                  <PageLink
                     to="/settings"
-                    className="text-sm font-medium underline text-foreground"
+                    variant="action"
+                    icon={Settings02Icon}
                   >
                     Open Settings
-                  </Link>
+                  </PageLink>
                 }
               />
             ) : (

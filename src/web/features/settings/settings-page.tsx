@@ -1,8 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowRight01Icon,
   Copy01Icon,
   Download01Icon,
   Key01Icon,
@@ -42,6 +40,7 @@ import {
 import { formatRelativeTime } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { PageLink } from "@/components/page-link";
 import { SelectField } from "@/components/select-field";
 import { SignOutConfirmDialog } from "@/components/sign-out-dialog";
 import {
@@ -616,19 +615,13 @@ export function SettingsPage() {
                 previously ignored items.
               </p>
             </div>
-            <Link
+            <PageLink
               to="/settings/ignored"
-              data-slot="button"
-              data-variant="outline"
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "shrink-0 hover:no-underline",
-              )}
+              variant="action"
+              icon={ViewOffIcon}
             >
-              <HugeiconsIcon icon={ViewOffIcon} size={15} />
               Manage Ignored Items
-              <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
-            </Link>
+            </PageLink>
           </div>
         </CardContent>
       </Card>

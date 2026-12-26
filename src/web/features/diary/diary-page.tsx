@@ -6,6 +6,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
+import type { DateRange } from "react-day-picker";
 import {
   MEDIA_KINDS,
   type DiaryDayGroup,
@@ -16,6 +17,10 @@ import { MEDIA_KIND_LABELS } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
+import {
+  DateRangePicker,
+  formatDateRangeToYmd,
+} from "@/components/date-range-picker";
 import { DiaryLedger } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
 import { Button } from "@/components/ui/button";
@@ -27,9 +32,11 @@ export function DiaryPage() {
   const [tag, setTag] = useState<string>("");
   const [searchText, setSearchText] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const fromDate = dateRange?.from ? formatDateRangeToYmd(dateRange.from) : "";
+  const toDate = dateRange?.to ? formatDateRangeToYmd(dateRange.to) : fromDate;
 
   const { openQuickLog } = useQuickLog();
   const queryClient = useQueryClient();
@@ -147,7 +154,7 @@ export function DiaryPage() {
 
         {/* Search & date filters */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="search-field sm:col-span-6">
+          <div className="search-field sm:col-span-7">
             <HugeiconsIcon
               icon={Search01Icon}
               size={16}
@@ -159,21 +166,8 @@ export function DiaryPage() {
               placeholder="Filter by title or note…"
             />
           </div>
-          <div className="sm:col-span-3">
-            <Input
-              type="date"
-              aria-label="From date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Input
-              type="date"
-              aria-label="To date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-            />
+          <div className="sm:col-span-5">
+            <DateRangePicker value={dateRange} onChange={setDateRange} />
           </div>
         </div>
 

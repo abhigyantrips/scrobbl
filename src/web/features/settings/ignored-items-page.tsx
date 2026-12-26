@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
-  ArrowLeft01Icon,
   Search01Icon,
   ViewIcon,
   ViewOffIcon,
@@ -33,6 +32,7 @@ import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
+import { PageLink } from "@/components/page-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,13 +206,9 @@ export function IgnoredItemsPage() {
 
   return (
     <main className="page-shell space-y-6">
-      <Link
-        to="/settings"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-      >
-        <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+      <PageLink to="/settings" variant="back">
         Back to Settings
-      </Link>
+      </PageLink>
 
       <div className="page-heading">
         <div>

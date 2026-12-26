@@ -11,9 +11,13 @@ import type {
   DiaryDayGroup,
 } from "../../shared/types";
 import {
-  formatDuration,
+  formatDiarySubEntry,
+  groupDayEntriesByItem,
+  summarizeDiaryItemGroup,
+} from "@/lib/diary-grouping";
+import {
+  formatClockTime,
   formatLedgerDayHeading,
-  formatLogUnit,
   formatSourceLabel,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
@@ -25,18 +29,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-
-function getContinuationSecondaryUnit(
-  entry: ConsumptionLogWithItem,
-): string | null {
-  if (entry.kind === "game" || entry.kind === "movie") {
-    return null;
-  }
-  if (entry.durationMinutes != null && entry.durationMinutes > 0) {
-    return formatDuration(entry.durationMinutes);
-  }
-  return null;
-}
 
 export function groupLogsByDate(
   logs: readonly ConsumptionLogWithItem[],
@@ -64,6 +56,157 @@ export type DiaryLedgerProps = {
   onTagClick?: (tag: string) => void;
 };
 
+type EntryActionsProps = {
+  entry: ConsumptionLogWithItem;
+  onEdit?: (entry: ConsumptionLogWithItem) => void;
+  onDelete?: (id: string) => void;
+  isConfirming: boolean;
+  onConfirmDeleteChange?: (id: string | null) => void;
+  isDeleting: boolean;
+  compactButton?: boolean;
+};
+
+function EntryActions({
+  entry,
+  onEdit,
+  onDelete,
+  isConfirming,
+  onConfirmDeleteChange,
+  isDeleting,
+  compactButton = false,
+}: EntryActionsProps) {
+  const btnClass = compactButton ? "h-6 w-6" : "h-7 w-7";
+
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-end gap-0.5 transition-opacity",
+        isConfirming
+          ? "opacity-100"
+          : "w-[60px] opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 focus-within:opacity-100",
+      )}
+    >
+      {onEdit && !isConfirming ? (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className={btnClass}
+          onClick={() => onEdit(entry)}
+          title="Edit entry"
+          aria-label="Edit entry"
+        >
+          <HugeiconsIcon icon={Edit02Icon} size={14} />
+        </Button>
+      ) : null}
+      {onDelete ? (
+        isConfirming ? (
+          <>
+            <Button
+              size="xs"
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={() => onDelete(entry.id)}
+            >
+              Delete
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => onConfirmDeleteChange?.(null)}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className={btnClass}
+            onClick={() => onConfirmDeleteChange?.(entry.id)}
+            title="Delete entry"
+            aria-label="Delete entry"
+          >
+            <HugeiconsIcon icon={Delete02Icon} size={14} />
+          </Button>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+function EntryExtras({
+  entry,
+  sourceLabel,
+  onTagClick,
+  className,
+}: {
+  entry: ConsumptionLogWithItem;
+  sourceLabel: string | null;
+  onTagClick?: (tag: string) => void;
+  className?: string;
+}) {
+  if (!sourceLabel && entry.tags.length === 0 && !entry.note) {
+    return null;
+  }
+
+  return (
+    <div className={cn("space-y-1", className)}>
+      {sourceLabel || entry.tags.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          {sourceLabel ? (
+            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">
+              {sourceLabel}
+            </span>
+          ) : null}
+          {entry.tags.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => onTagClick?.(t)}
+              className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              #{t}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {entry.note ? (
+        <p className="text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
+          {entry.note}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function IgnoredIndicator() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            aria-label="Ignored — hidden from public API"
+            className="inline-flex shrink-0 cursor-default items-center text-muted-foreground transition-colors hover:text-foreground"
+          />
+        }
+      >
+        <HugeiconsIcon icon={ViewOffIcon} size={14} />
+      </TooltipTrigger>
+      <TooltipContent>Ignored — hidden from public API</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function RatingBadge({ rating }: { rating: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-amber-600 dark:text-amber-400 tabular-nums">
+      <HugeiconsIcon icon={StarIcon} size={12} />
+      {rating}
+    </span>
+  );
+}
+
 export function DiaryLedger({
   days,
   variant = "compact",
@@ -75,240 +218,296 @@ export function DiaryLedger({
   onTagClick,
 }: DiaryLedgerProps) {
   const isFull = variant === "full";
+  const hasActions = isFull && Boolean(onEdit || onDelete);
 
   return (
     <div className="flex flex-col">
-      {days.map((group) => (
-        <section
-          key={group.date}
-          className="mt-3.5 first:mt-0"
-          aria-label={formatLedgerDayHeading(group.date)}
-        >
-          {/* Left date + trailing hairline rule */}
-          <div className="mb-1.5 flex items-center gap-2.5">
-            <h3 className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground tabular-nums">
-              {formatLedgerDayHeading(group.date)}
-            </h3>
-            <div className="h-px flex-1 bg-border/70" aria-hidden="true" />
-          </div>
+      {days.map((group) => {
+        const itemGroups = groupDayEntriesByItem(group.entries);
 
-          <ul className="flex flex-col">
-            {group.entries.map((entry, idx) => {
-              const prev = idx > 0 ? group.entries[idx - 1] : null;
-              const next =
-                idx + 1 < group.entries.length ? group.entries[idx + 1] : null;
-              const isCont = prev?.itemId === entry.itemId;
-              const hasNextCont = next?.itemId === entry.itemId;
+        return (
+          <section
+            key={group.date}
+            className="mt-4 first:mt-0"
+            aria-label={formatLedgerDayHeading(group.date)}
+          >
+            {/* Left date + trailing hairline rule */}
+            <div className="mb-1.5 flex items-center gap-2.5">
+              <h3 className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground tabular-nums">
+                {formatLedgerDayHeading(group.date)}
+              </h3>
+              <div className="h-px flex-1 bg-border/70" aria-hidden="true" />
+            </div>
 
-              const unitText = formatLogUnit(entry);
-              const contSecondary = isCont
-                ? getContinuationSecondaryUnit(entry)
-                : null;
-              const sourceLabel = isFull
-                ? formatSourceLabel(entry.source)
-                : null;
-              const isConfirming = isFull && confirmDeleteId === entry.id;
-              const hasExtras =
-                isFull &&
-                (Boolean(sourceLabel) ||
-                  entry.tags.length > 0 ||
-                  Boolean(entry.note));
+            <ul className="flex flex-col gap-1">
+              {itemGroups.map((itemGroup) => {
+                const summary = summarizeDiaryItemGroup(itemGroup);
+                const isMulti = itemGroup.entries.length > 1;
+                const kindDot = MEDIA_KIND_COLORS[itemGroup.kind].dot;
 
-              return (
-                <li
-                  key={entry.id}
-                  className={cn(
-                    "group relative rounded-md pl-2.5 pr-1.5 transition-colors hover:bg-secondary/60",
-                    isCont ? "py-1" : "py-1.5",
-                  )}
-                >
-                  {/* Subtle left kind accent bar */}
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "pointer-events-none absolute left-0 w-[2.5px] rounded-full",
-                      MEDIA_KIND_COLORS[entry.kind].dot,
-                      isCont
-                        ? "top-0 bottom-1 opacity-35"
-                        : "top-1.5 bottom-1.5 opacity-85",
-                    )}
-                  />
+                if (!isMulti) {
+                  const entry = itemGroup.entries[0];
+                  const sourceLabel = isFull
+                    ? formatSourceLabel(entry.source)
+                    : null;
+                  const isConfirming = hasActions && confirmDeleteId === entry.id;
 
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {isCont ? (
+                  return (
+                    <li
+                      key={entry.id}
+                      className="relative pl-2.5"
+                    >
+                      {/* Continuous left kind accent bar */}
                       <span
                         aria-hidden="true"
-                        className="flex w-6 shrink-0 select-none justify-center text-xs leading-none text-muted-foreground/45"
-                      >
-                        {hasNextCont ? "│" : "└"}
-                      </span>
-                    ) : (
+                        className={cn(
+                          "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full opacity-85",
+                          kindDot,
+                        )}
+                      />
+
+                      <div className="group/row rounded-md py-1.5 pl-1 -ml-1 pr-1.5 transition-colors hover:bg-secondary/60">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Link
+                            to="/item/$id"
+                            params={{ id: entry.itemId }}
+                            className="shrink-0"
+                          >
+                            <MediaPoster
+                              src={entry.item.posterUrl}
+                              alt={entry.item.title}
+                              kind={entry.kind}
+                              size="2xs"
+                            />
+                          </Link>
+
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <Link
+                              to="/item/$id"
+                              params={{ id: entry.itemId }}
+                              className="truncate text-sm font-medium text-foreground hover:underline"
+                            >
+                              {entry.item.title}
+                            </Link>
+
+                            {summary.titleBadge ? (
+                              <span className="shrink-0 rounded-[5px] bg-secondary px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular-nums">
+                                {summary.titleBadge}
+                              </span>
+                            ) : null}
+
+                            {isFull && entry.item.ignored ? (
+                              <IgnoredIndicator />
+                            ) : null}
+
+                            {entry.rating != null ? (
+                              <RatingBadge rating={entry.rating} />
+                            ) : null}
+
+                            <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70 tabular-nums">
+                              {formatClockTime(entry.loggedAt)}
+                            </span>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            {summary.cumulation ? (
+                              <span className="font-mono text-xs font-medium text-foreground/90 tabular-nums">
+                                {summary.cumulation}
+                              </span>
+                            ) : null}
+
+                            {hasActions ? (
+                              <EntryActions
+                                entry={entry}
+                                onEdit={onEdit}
+                                onDelete={onDelete}
+                                isConfirming={isConfirming}
+                                onConfirmDeleteChange={onConfirmDeleteChange}
+                                isDeleting={isDeleting}
+                              />
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {isFull ? (
+                          <EntryExtras
+                            entry={entry}
+                            sourceLabel={sourceLabel}
+                            onTagClick={onTagClick}
+                            className="mt-1 pl-[34px]"
+                          />
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                }
+
+                // Multi-entry group: top-level cumulation heading + all individual entries inside
+                return (
+                  <li
+                    key={`${group.date}:${itemGroup.itemId}`}
+                    className="relative pl-2.5"
+                  >
+                    {/* Single continuous left kind accent bar across the entire item group */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full opacity-85",
+                        kindDot,
+                      )}
+                    />
+
+                    {/* Group heading: poster + title + episode/session badge + right cumulation */}
+                    <div className="flex items-center gap-2.5 min-w-0 py-1.5 pr-1.5">
                       <Link
                         to="/item/$id"
-                        params={{ id: entry.itemId }}
+                        params={{ id: itemGroup.itemId }}
                         className="shrink-0"
                       >
                         <MediaPoster
-                          src={entry.item.posterUrl}
-                          alt={entry.item.title}
-                          kind={entry.kind}
+                          src={itemGroup.item.posterUrl}
+                          alt={itemGroup.item.title}
+                          kind={itemGroup.kind}
                           size="2xs"
                         />
                       </Link>
-                    )}
 
-                    {/* Main title or continuation unit */}
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      {isCont ? (
-                        <span className="truncate text-sm text-muted-foreground tabular-nums">
-                          {unitText}
-                        </span>
-                      ) : (
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
                         <Link
                           to="/item/$id"
-                          params={{ id: entry.itemId }}
+                          params={{ id: itemGroup.itemId }}
                           className="truncate text-sm font-medium text-foreground hover:underline"
                         >
-                          {entry.item.title}
+                          {itemGroup.item.title}
                         </Link>
-                      )}
 
-                      {!isCont && isFull && entry.item.ignored ? (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <span
-                                tabIndex={0}
-                                aria-label="Ignored — hidden from public API"
-                                className="inline-flex shrink-0 cursor-default items-center text-muted-foreground transition-colors hover:text-foreground"
-                              />
-                            }
-                          >
-                            <HugeiconsIcon icon={ViewOffIcon} size={14} />
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            Ignored — hidden from public API
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : null}
-
-                      {entry.rating != null ? (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-amber-600 dark:text-amber-400 tabular-nums">
-                          <HugeiconsIcon icon={StarIcon} size={12} />
-                          {entry.rating}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {/* Right-aligned unit / duration + optional actions */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      {isCont ? (
-                        contSecondary ? (
-                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                            {contSecondary}
+                        {summary.titleBadge ? (
+                          <span className="shrink-0 rounded-[5px] bg-secondary px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular-nums">
+                            {summary.titleBadge}
                           </span>
-                        ) : null
-                      ) : (
-                        <span className="font-mono text-xs text-foreground/80 tabular-nums">
-                          {unitText}
-                        </span>
-                      )}
+                        ) : null}
 
-                      {isFull && (onEdit || onDelete) ? (
-                        <div
-                          className={cn(
-                            "flex items-center gap-0.5 transition-opacity",
-                            isConfirming
-                              ? "opacity-100"
-                              : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100",
-                          )}
-                        >
-                          {onEdit ? (
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              className="h-7 w-7"
-                              onClick={() => onEdit(entry)}
-                              title="Edit entry"
-                              aria-label="Edit entry"
-                            >
-                              <HugeiconsIcon icon={Edit02Icon} size={14} />
-                            </Button>
-                          ) : null}
-                          {onDelete ? (
-                            isConfirming ? (
-                              <>
-                                <Button
-                                  size="xs"
-                                  variant="destructive"
-                                  disabled={isDeleting}
-                                  onClick={() => onDelete(entry.id)}
-                                >
-                                  Delete
-                                </Button>
-                                <Button
-                                  size="xs"
-                                  variant="ghost"
-                                  onClick={() => onConfirmDeleteChange?.(null)}
-                                >
-                                  Cancel
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                className="h-7 w-7"
-                                onClick={() =>
-                                  onConfirmDeleteChange?.(entry.id)
-                                }
-                                title="Delete entry"
-                                aria-label="Delete entry"
-                              >
-                                <HugeiconsIcon icon={Delete02Icon} size={14} />
-                              </Button>
-                            )
-                          ) : null}
-                        </div>
-                      ) : null}
+                        {isFull && itemGroup.item.ignored ? (
+                          <IgnoredIndicator />
+                        ) : null}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {summary.cumulation ? (
+                          <span className="font-mono text-xs font-medium text-foreground/90 tabular-nums">
+                            {summary.cumulation}
+                          </span>
+                        ) : null}
+
+                        {hasActions ? (
+                          <span
+                            aria-hidden="true"
+                            className="hidden sm:block sm:w-[60px] shrink-0"
+                          />
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Full-mode secondary metadata: source, tags, and note */}
-                  {hasExtras ? (
-                    <div className="mt-1 space-y-1 pl-[34px]">
-                      {sourceLabel || entry.tags.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          {sourceLabel ? (
-                            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">
-                              {sourceLabel}
+                    {/* Individual entries nested cleanly beneath the heading */}
+                    <ul className="flex flex-col">
+                      {itemGroup.entries.map((entry, idx) => {
+                        const isLast = idx === itemGroup.entries.length - 1;
+                        const subText = formatDiarySubEntry(entry);
+                        const sourceLabel = isFull
+                          ? formatSourceLabel(entry.source)
+                          : null;
+                        const isConfirming =
+                          hasActions && confirmDeleteId === entry.id;
+
+                        return (
+                          <li
+                            key={entry.id}
+                            className="group/row flex items-stretch gap-2.5 rounded-md pl-1 -ml-1 pr-1.5 transition-colors hover:bg-secondary/60"
+                          >
+                            {/* Pure CSS tree connector aligned to the center of the 24px poster */}
+                            <span
+                              aria-hidden="true"
+                              className="relative w-6 shrink-0"
+                            >
+                              {isLast ? (
+                                <span
+                                  className={cn(
+                                    "pointer-events-none absolute left-[11px] top-0 w-[10px] rounded-bl-[5px] border-b border-l border-border",
+                                    hasActions ? "h-[16px]" : "h-[15px]",
+                                  )}
+                                />
+                              ) : (
+                                <>
+                                  <span className="pointer-events-none absolute left-[11px] top-0 bottom-0 w-px bg-border" />
+                                  <span
+                                    className={cn(
+                                      "pointer-events-none absolute left-[11px] h-px w-[10px] bg-border",
+                                      hasActions ? "top-[15px]" : "top-[14px]",
+                                    )}
+                                  />
+                                </>
+                              )}
                             </span>
-                          ) : null}
-                          {entry.tags.map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => onTagClick?.(t)}
-                              className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
-                            >
-                              #{t}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                      {entry.note ? (
-                        <p className="text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                          {entry.note}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+
+                            <div className="min-w-0 flex-1 py-1">
+                              <div className="flex items-center justify-between gap-2.5 min-w-0">
+                                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                  <span className="truncate text-[13px] text-foreground/85 tabular-nums">
+                                    {subText.primary}
+                                  </span>
+
+                                  {subText.secondary ? (
+                                    <span className="shrink-0 font-mono text-[11.5px] text-muted-foreground/80 tabular-nums">
+                                      · {subText.secondary}
+                                    </span>
+                                  ) : null}
+
+                                  {entry.rating != null ? (
+                                    <RatingBadge rating={entry.rating} />
+                                  ) : null}
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="font-mono text-[11.5px] text-muted-foreground/85 tabular-nums">
+                                    {formatClockTime(entry.loggedAt)}
+                                  </span>
+
+                                  {hasActions ? (
+                                    <EntryActions
+                                      entry={entry}
+                                      onEdit={onEdit}
+                                      onDelete={onDelete}
+                                      isConfirming={isConfirming}
+                                      onConfirmDeleteChange={
+                                        onConfirmDeleteChange
+                                      }
+                                      isDeleting={isDeleting}
+                                      compactButton
+                                    />
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              {isFull ? (
+                                <EntryExtras
+                                  entry={entry}
+                                  sourceLabel={sourceLabel}
+                                  onTagClick={onTagClick}
+                                  className="mt-1"
+                                />
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

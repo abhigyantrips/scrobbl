@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
-  ArrowLeft01Icon,
   Delete02Icon,
   Edit02Icon,
   StarIcon,
@@ -30,6 +28,7 @@ import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
+import { PageLink } from "@/components/page-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -354,13 +353,9 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   if (error || !data) {
     return (
       <main className="page-shell space-y-4">
-        <Link
-          to="/diary"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+        <PageLink to="/diary" variant="back">
           Back to Diary
-        </Link>
+        </PageLink>
         <div className="error-banner" role="alert">
           {error instanceof Error ? error.message : "Item not found"}
         </div>
@@ -416,13 +411,9 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
 
   return (
     <main className="page-shell space-y-6">
-      <Link
-        to="/diary"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-      >
-        <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+      <PageLink to="/diary" variant="back">
         Back to Diary
-      </Link>
+      </PageLink>
 
       {/* Hero Header */}
       <Card className="[--card-spacing:24px]">

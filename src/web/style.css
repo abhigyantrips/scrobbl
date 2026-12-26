@@ -384,6 +384,46 @@ textarea:focus-visible {
   color: var(--secondary-foreground);
 }
 
+[data-slot="popover-content"] {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--foreground) 12%, transparent);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-slot="calendar"] [data-slot="button"] {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  border-radius: var(--cell-radius);
+  color: inherit;
+}
+[data-slot="calendar"] [data-slot="button"]:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+[data-slot="calendar"] [data-slot="button"][data-selected-single="true"],
+[data-slot="calendar"] [data-slot="button"][data-range-start="true"],
+[data-slot="calendar"] [data-slot="button"][data-range-end="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+[data-slot="calendar"] [data-slot="button"][data-selected-single="true"]:hover,
+[data-slot="calendar"] [data-slot="button"][data-range-start="true"]:hover,
+[data-slot="calendar"] [data-slot="button"][data-range-end="true"]:hover {
+  background: var(--primary-hover);
+  color: var(--primary-foreground);
+}
+[data-slot="calendar"] [data-slot="button"][data-range-middle="true"] {
+  border-radius: 0;
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
 [data-slot="native-select"] {
   min-height: 38px;
   height: auto;

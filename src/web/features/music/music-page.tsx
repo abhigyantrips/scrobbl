@@ -1,7 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { MusicNote01Icon } from "@hugeicons/core-free-icons";
+import { MusicNote01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -25,6 +24,7 @@ import {
 } from "@/lib/format";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
+import { PageLink } from "@/components/page-link";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -152,12 +152,13 @@ export function MusicPage() {
             <Empty
               text="No music scrobbles recorded in this window."
               action={
-                <Link
+                <PageLink
                   to="/settings"
-                  className="text-sm font-medium underline text-foreground"
+                  variant="action"
+                  icon={Settings02Icon}
                 >
-                  Set up a scrobble token or import Spotify history →
-                </Link>
+                  Set up scrobbling or import history
+                </PageLink>
               }
             />
           ) : (
