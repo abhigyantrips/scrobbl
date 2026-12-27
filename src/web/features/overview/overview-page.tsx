@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import type { MediaItem, TimeRange } from "../../../shared/types";
 import { fetchOverview } from "@/lib/api";
+import { groupDayEntriesByItem } from "@/lib/diary-grouping";
 import {
   formatChartMinutes,
   formatClockTime,
@@ -148,16 +149,20 @@ export function OverviewPage() {
     if (!data) return [] as { item: MediaItem; lastUnit: string; lastDate: string }[];
     const seen = new Set<string>();
     const list: { item: MediaItem; lastUnit: string; lastDate: string }[] = [];
-    for (const entry of data.recentLogs) {
-      if (entry.kind === "movie" && entry.progressPercent === 100) continue;
-      if (seen.has(entry.item.id)) continue;
-      seen.add(entry.item.id);
-      list.push({
-        item: entry.item,
-        lastUnit: formatLogUnit(entry),
-        lastDate: entry.loggedDate,
-      });
-      if (list.length >= 5) break;
+    for (const day of groupLogsByDate(data.recentLogs)) {
+      for (const itemGroup of groupDayEntriesByItem(day.entries)) {
+        const entry = itemGroup.entries[0];
+        if (!entry) continue;
+        if (entry.kind === "movie" && entry.progressPercent === 100) continue;
+        if (seen.has(entry.item.id)) continue;
+        seen.add(entry.item.id);
+        list.push({
+          item: entry.item,
+          lastUnit: formatLogUnit(entry),
+          lastDate: entry.loggedDate,
+        });
+        if (list.length >= 5) return list;
+      }
     }
     return list;
   }, [data]);

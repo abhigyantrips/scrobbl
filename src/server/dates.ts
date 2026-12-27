@@ -32,12 +32,7 @@ export function formatDateInTimezone(
   }).format(new Date(timestampMs));
 }
 
-export function dateStringToTimestampMs(
-  dateStr: string,
-  timeZone: string,
-): number {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const utcNoon = Date.UTC(y, m - 1, d, 12, 0, 0);
+function getTimezoneOffsetMs(timestampMs: number, timeZone: string): number {
   const tz = resolveTimezone(timeZone);
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
@@ -48,7 +43,7 @@ export function dateStringToTimestampMs(
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date(utcNoon));
+  }).formatToParts(new Date(timestampMs));
 
   const get = (type: string) =>
     Number(parts.find((p) => p.type === type)?.value ?? 0);
@@ -60,8 +55,33 @@ export function dateStringToTimestampMs(
     get("minute"),
     get("second"),
   );
-  const offsetMs = tzAsUtc - utcNoon;
-  return utcNoon - offsetMs;
+  return tzAsUtc - timestampMs;
+}
+
+export function dateStringToTimestampMs(
+  dateStr: string,
+  timeZone: string,
+): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const utcNoon = Date.UTC(y, m - 1, d, 12, 0, 0);
+  return utcNoon - getTimezoneOffsetMs(utcNoon, timeZone);
+}
+
+/**
+ * Returns the final millisecond (`23:59:59.999`) of `dateStr` in `timeZone`.
+ * Used for date-only backdated logs so they sort after timed entries from that
+ * day rather than at 12:00 noon in the middle of the day.
+ */
+export function dateStringToEndOfDayMs(
+  dateStr: string,
+  timeZone: string,
+): number {
+  const nextDate = addDaysToDateString(dateStr, 1);
+  const [y, m, d] = nextDate.split("-").map(Number);
+  const targetUtc = Date.UTC(y, m - 1, d, 0, 0, 0);
+  const guess = targetUtc - getTimezoneOffsetMs(targetUtc, timeZone);
+  const refinedMidnight = targetUtc - getTimezoneOffsetMs(guess, timeZone);
+  return refinedMidnight - 1;
 }
 
 export function resolveLogTimestamps(
@@ -88,7 +108,7 @@ export function resolveLogTimestamps(
       loggedAt:
         input.loggedDate === today
           ? now
-          : dateStringToTimestampMs(input.loggedDate, timezone),
+          : dateStringToEndOfDayMs(input.loggedDate, timezone),
       loggedDate: input.loggedDate,
     };
   }

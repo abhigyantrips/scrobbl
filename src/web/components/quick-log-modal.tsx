@@ -21,6 +21,7 @@ import {
   updateLog,
   type CreateLogPayload,
 } from "@/lib/api";
+import { groupDayEntriesByItem } from "@/lib/diary-grouping";
 import {
   formatLogUnit,
   formatShortDate,
@@ -391,8 +392,9 @@ export function QuickLogModal() {
     const seen = new Set<string>();
     const picks: { item: MediaItem; lastUnit: string; lastDate: string }[] = [];
     for (const group of recentPicksQuery.data?.days ?? []) {
-      for (const entry of group.entries) {
-        if (seen.has(entry.item.id)) continue;
+      for (const itemGroup of groupDayEntriesByItem(group.entries)) {
+        const entry = itemGroup.entries[0];
+        if (!entry || seen.has(entry.item.id)) continue;
         seen.add(entry.item.id);
         picks.push({
           item: entry.item,

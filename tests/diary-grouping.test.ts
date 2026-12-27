@@ -210,3 +210,26 @@ test("book and movie groups summarize cumulation cleanly", () => {
     cumulation: "1h 15m",
   });
 });
+
+test("groupDayEntriesByItem orders same-day anime, TV, and book entries by progression even if timestamps are out of order", () => {
+  const op = makeItem("op", "anime", "ONE PIECE");
+  const [animeGroup] = groupDayEntriesByItem([
+    makeLog({ id: "ep1034", item: op, epStart: 1034, epEnd: 1037, loggedAt: 14_04 }),
+    makeLog({ id: "ep1038", item: op, epStart: 1038, epEnd: 1039, loggedAt: 12_00 }),
+    makeLog({ id: "ep1033", item: op, epStart: 1033, epEnd: 1033, loggedAt: 4_37 }),
+  ]);
+  assert.deepEqual(
+    animeGroup.entries.map((e) => e.id),
+    ["ep1038", "ep1034", "ep1033"],
+  );
+
+  const bk = makeItem("bk", "book", "Dune");
+  const [bookGroup] = groupDayEntriesByItem([
+    makeLog({ id: "p1", item: bk, pageStart: 100, pageEnd: 140, loggedAt: 14_04 }),
+    makeLog({ id: "p2", item: bk, pageStart: 141, pageEnd: 185, loggedAt: 12_00 }),
+  ]);
+  assert.deepEqual(
+    bookGroup.entries.map((e) => e.id),
+    ["p2", "p1"],
+  );
+});

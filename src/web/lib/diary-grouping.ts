@@ -27,6 +27,35 @@ export type DiarySubEntryText = {
   secondary: string | null;
 };
 
+function compareSameDayGroupEntries(
+  kind: MediaKind,
+  a: ConsumptionLogWithItem,
+  b: ConsumptionLogWithItem,
+): number {
+  if (kind === "anime" || kind === "tv") {
+    if (a.epStart != null && b.epStart != null) {
+      if (kind === "tv") {
+        const seasonDiff = (b.season ?? 1) - (a.season ?? 1);
+        if (seasonDiff !== 0) return seasonDiff;
+      }
+      const aEnd = a.epEnd != null && a.epEnd >= a.epStart ? a.epEnd : a.epStart;
+      const bEnd = b.epEnd != null && b.epEnd >= b.epStart ? b.epEnd : b.epStart;
+      if (bEnd !== aEnd) return bEnd - aEnd;
+      if (b.epStart !== a.epStart) return b.epStart - a.epStart;
+    }
+  } else if (kind === "book") {
+    const aEnd = a.pageEnd ?? a.pageStart;
+    const bEnd = b.pageEnd ?? b.pageStart;
+    if (aEnd != null && bEnd != null && bEnd !== aEnd) {
+      return bEnd - aEnd;
+    }
+    if (a.pageStart != null && b.pageStart != null && b.pageStart !== a.pageStart) {
+      return b.pageStart - a.pageStart;
+    }
+  }
+  return 0;
+}
+
 export function groupDayEntriesByItem(
   entries: readonly ConsumptionLogWithItem[],
 ): DiaryItemGroup[] {
@@ -44,7 +73,15 @@ export function groupDayEntriesByItem(
     }
     group.entries.push(entry);
   }
-  return Array.from(map.values());
+  const groups = Array.from(map.values());
+  for (const group of groups) {
+    if (group.entries.length > 1) {
+      group.entries.sort((a, b) =>
+        compareSameDayGroupEntries(group.kind, a, b),
+      );
+    }
+  }
+  return groups;
 }
 
 export function getEntryEpisodeCount(

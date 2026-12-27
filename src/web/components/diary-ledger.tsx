@@ -22,6 +22,7 @@ import {
   formatClockTime,
   formatLedgerDayHeading,
   formatSourceLabel,
+  isDateOnlyTimestamp,
   MEDIA_KIND_COLORS,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -311,9 +312,11 @@ export function DiaryLedger({
                               <RatingBadge rating={entry.rating} />
                             ) : null}
 
-                            <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70 tabular-nums">
-                              {formatClockTime(entry.loggedAt)}
-                            </span>
+                            {!isDateOnlyTimestamp(entry.loggedAt) ? (
+                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70 tabular-nums">
+                                {formatClockTime(entry.loggedAt)}
+                              </span>
+                            ) : null}
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
@@ -475,9 +478,11 @@ export function DiaryLedger({
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
-                                  <span className="font-mono text-[11.5px] text-muted-foreground/85 tabular-nums">
-                                    {formatClockTime(entry.loggedAt)}
-                                  </span>
+                                  {!isDateOnlyTimestamp(entry.loggedAt) ? (
+                                    <span className="font-mono text-[11.5px] text-muted-foreground/85 tabular-nums">
+                                      {formatClockTime(entry.loggedAt)}
+                                    </span>
+                                  ) : null}
 
                                   {hasActions ? (
                                     <EntryActions

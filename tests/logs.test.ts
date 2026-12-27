@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/server/app.js";
 import { generateApiToken } from "../src/server/auth.js";
 import {
+  addDaysToDateString,
+  dateStringToEndOfDayMs,
   dateStringToTimestampMs,
   formatDateInTimezone,
   resolveLogTimestamps,
@@ -1954,13 +1956,18 @@ test("resolveLogTimestamps and POST/PATCH /api/logs use current time for today a
     loggedDate: today,
   });
 
-  // New backdated log uses local noon
+  // New backdated log uses local end-of-day (23:59:59.999) so it sorts after
+  // earlier timed entries from that date instead of at 12:00 noon.
   assert.deepEqual(
     resolveLogTimestamps({ loggedDate: "2026-12-22" }, tz, undefined, fixedNow),
     {
-      loggedAt: dateStringToTimestampMs("2026-12-22", tz),
+      loggedAt: dateStringToEndOfDayMs("2026-12-22", tz),
       loggedDate: "2026-12-22",
     },
+  );
+  assert.equal(
+    formatDateInTimezone(dateStringToEndOfDayMs("2026-12-22", tz), tz),
+    "2026-12-22",
   );
 
   // Editing a log while keeping the same loggedDate preserves existing loggedAt
@@ -2037,4 +2044,229 @@ test("resolveLogTimestamps and POST/PATCH /api/logs use current time for today a
   assert.equal(patchRes.statusCode, 200);
   assert.equal(patchRes.json().loggedAt, created.loggedAt);
   assert.equal(patchRes.json().note, "Great episode");
+});
+
+test("backdated yesterday logs sort after earlier timed entries and suggest highest episode/season/page across logs", async (t) => {
+  const tz = "Asia/Kolkata";
+  const dir = makeTempDir();
+  const app = await buildApp({
+    databasePath: join(dir, "test.db"),
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: tz,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const today = formatDateInTimezone(Date.now(), tz);
+  const yesterday = addDaysToDateString(today, -1);
+  const yesterdayNoon = dateStringToTimestampMs(yesterday, tz);
+
+  const anime = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "anilist",
+    externalId: "21",
+    title: "ONE PIECE",
+    runtimeMinutes: 24,
+  });
+
+  // Yesterday morning (04:37) and afternoon (14:04) timed logs
+  const ep1033 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: anime.id,
+      loggedAt: yesterdayNoon - 7 * 3_600_000 - 23 * 60_000,
+      loggedDate: yesterday,
+      epStart: 1033,
+      epEnd: 1033,
+    },
+  });
+  assert.equal(ep1033.statusCode, 201);
+
+  const ep1034To1037 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: anime.id,
+      loggedAt: yesterdayNoon + 2 * 3_600_000 + 4 * 60_000,
+      loggedDate: yesterday,
+      epStart: 1034,
+      epEnd: 1037,
+    },
+  });
+  assert.equal(ep1034To1037.statusCode, 201);
+
+  // Today, quick-log episodes 1038-1039 with date = yesterday (date-only)
+  const ep1038To1039 = await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: anime.id,
+      loggedDate: yesterday,
+      epStart: 1038,
+      epEnd: 1039,
+    },
+  });
+  assert.equal(ep1038To1039.statusCode, 201);
+  const createdBackdated = ep1038To1039.json();
+  assert.equal(createdBackdated.loggedDate, yesterday);
+  assert.equal(
+    createdBackdated.loggedAt,
+    dateStringToEndOfDayMs(yesterday, tz),
+  );
+
+  // Diary returns 1038-1039 FIRST on yesterday (above 1034-1037 and 1033)
+  const diary = (
+    await app.inject({ url: "/api/v1/diary?limit=10", headers: { cookie } })
+  ).json();
+  assert.deepEqual(
+    diary.days[0].entries.map((e: { epStart: number; epEnd: number }) => [
+      e.epStart,
+      e.epEnd,
+    ]),
+    [
+      [1038, 1039],
+      [1034, 1037],
+      [1033, 1033],
+    ],
+  );
+
+  // Suggest returns 1040
+  const animeSuggest = (
+    await app.inject({
+      url: `/api/items/${anime.id}/suggest`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.deepEqual(animeSuggest.suggestion, {
+    season: null,
+    epStart: 1040,
+    epEnd: 1040,
+  });
+
+  // Even if an older legacy 12:00-noon log has higher progress than a 14:04 log,
+  // suggest still returns the highest episode / season / page across all logs.
+  const legacyAnime = app.scrobblDb.upsertMediaItem({
+    kind: "anime",
+    provider: "manual",
+    title: "Legacy Noon Anime",
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: legacyAnime.id,
+      loggedAt: yesterdayNoon + 2 * 3_600_000, // 14:00
+      loggedDate: yesterday,
+      epStart: 1034,
+      epEnd: 1037,
+    },
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: legacyAnime.id,
+      loggedAt: yesterdayNoon, // legacy 12:00
+      loggedDate: yesterday,
+      epStart: 1038,
+      epEnd: 1039,
+    },
+  });
+  const legacyAnimeSuggest = (
+    await app.inject({
+      url: `/api/items/${legacyAnime.id}/suggest`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.equal(legacyAnimeSuggest.suggestion.epStart, 1040);
+
+  // TV highest season/episode wins over a later-timestamped earlier episode
+  const tvShow = app.scrobblDb.upsertMediaItem({
+    kind: "tv",
+    provider: "manual",
+    title: "Severance",
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: tvShow.id,
+      loggedAt: yesterdayNoon + 2 * 3_600_000,
+      loggedDate: yesterday,
+      season: 2,
+      epStart: 3,
+      epEnd: 4,
+    },
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: tvShow.id,
+      loggedAt: yesterdayNoon,
+      loggedDate: yesterday,
+      season: 2,
+      epStart: 5,
+      epEnd: 6,
+    },
+  });
+  const tvSuggest = (
+    await app.inject({
+      url: `/api/items/${tvShow.id}/suggest`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.deepEqual(tvSuggest.suggestion, { season: 2, epStart: 7, epEnd: 7 });
+
+  // Book highest pageEnd wins over a later-timestamped earlier page range
+  const book = app.scrobblDb.upsertMediaItem({
+    kind: "book",
+    provider: "manual",
+    title: "Dune",
+    pageCount: 600,
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: book.id,
+      loggedAt: yesterdayNoon + 2 * 3_600_000,
+      loggedDate: yesterday,
+      pageStart: 100,
+      pageEnd: 149,
+    },
+  });
+  await app.inject({
+    method: "POST",
+    url: "/api/logs",
+    headers: { cookie },
+    payload: {
+      itemId: book.id,
+      loggedAt: yesterdayNoon,
+      loggedDate: yesterday,
+      pageStart: 150,
+      pageEnd: 200,
+    },
+  });
+  const bookSuggest = (
+    await app.inject({
+      url: `/api/items/${book.id}/suggest`,
+      headers: { cookie },
+    })
+  ).json();
+  assert.equal(bookSuggest.suggestion.pageStart, 201);
 });

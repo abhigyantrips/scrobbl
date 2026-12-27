@@ -1730,7 +1730,7 @@ export class ScrobblDatabase {
         SELECT *
         FROM consumption_logs
         WHERE item_id = ?
-        ORDER BY logged_at DESC, ep_end DESC, page_end DESC, created_at DESC
+        ORDER BY logged_date DESC, logged_at DESC, created_at DESC, id DESC
         LIMIT 1
         `,
       )
@@ -1766,11 +1766,25 @@ export class ScrobblDatabase {
         };
         break;
       case "tv": {
-        let lastSeason = latest?.season ?? 1;
-        let lastEp = latest?.ep_end ?? latest?.ep_start ?? 0;
+        const highestTv = this.sqlite
+          .prepare(
+            `
+            SELECT
+              COALESCE(season, 1) AS season,
+              COALESCE(ep_end, ep_start) AS ep_end
+            FROM consumption_logs
+            WHERE item_id = ? AND (ep_end IS NOT NULL OR ep_start IS NOT NULL)
+            ORDER BY COALESCE(season, 1) DESC, COALESCE(ep_end, ep_start) DESC
+            LIMIT 1
+            `,
+          )
+          .get(itemId) as { season: number; ep_end: number } | undefined;
+
+        let lastSeason = highestTv?.season ?? 1;
+        let lastEp = highestTv?.ep_end ?? 0;
         if (item.baselineSeason != null && item.baselineEpisode != null) {
           if (
-            !latest ||
+            !highestTv ||
             compareSeasonEpisode(
               item.baselineSeason,
               item.baselineEpisode,
@@ -1791,8 +1805,18 @@ export class ScrobblDatabase {
         break;
       }
       case "anime": {
+        const highestAnime = this.sqlite
+          .prepare(
+            `
+            SELECT MAX(COALESCE(ep_end, ep_start)) AS max_ep
+            FROM consumption_logs
+            WHERE item_id = ? AND (ep_end IS NOT NULL OR ep_start IS NOT NULL)
+            `,
+          )
+          .get(itemId) as { max_ep: number | null } | undefined;
+
         const lastEp = Math.max(
-          latest?.ep_end ?? latest?.ep_start ?? 0,
+          highestAnime?.max_ep ?? 0,
           item.baselineEpisodes ?? 0,
         );
         const nextEp = lastEp + 1;
@@ -1809,19 +1833,18 @@ export class ScrobblDatabase {
         };
         break;
       case "book": {
-        const lastWithPage = this.sqlite
+        const highestBook = this.sqlite
           .prepare(
             `
-            SELECT page_end
+            SELECT MAX(page_end) AS page_end
             FROM consumption_logs
             WHERE item_id = ? AND page_end IS NOT NULL
-            ORDER BY logged_at DESC, page_end DESC, created_at DESC
-            LIMIT 1
             `,
           )
-          .get(itemId) as { page_end: number } | undefined;
+          .get(itemId) as { page_end: number | null } | undefined;
         base.suggestion = {
-          pageStart: lastWithPage ? lastWithPage.page_end + 1 : 1,
+          pageStart:
+            highestBook?.page_end != null ? highestBook.page_end + 1 : 1,
           pageCount: item.pageCount,
         };
         break;
@@ -2864,6 +2887,10 @@ export class ScrobblDatabase {
       .from(schema.consumptionLogs)
       .where(eq(schema.consumptionLogs.itemId, itemId))
       .orderBy(
+        desc(schema.consumptionLogs.loggedDate),
+        desc(schema.consumptionLogs.season),
+        desc(schema.consumptionLogs.epEnd),
+        desc(schema.consumptionLogs.pageEnd),
         desc(schema.consumptionLogs.loggedAt),
         desc(schema.consumptionLogs.createdAt),
         desc(schema.consumptionLogs.id),
