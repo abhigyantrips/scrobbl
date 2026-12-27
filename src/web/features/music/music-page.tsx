@@ -220,9 +220,12 @@ export function MusicPage() {
               square
             />
             <div className="min-w-0 space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
-                <span className="h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
-                <HugeiconsIcon icon={MusicNote01Icon} size={15} />
+              <div className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 animate-pulse">
+                <HugeiconsIcon
+                  icon={MusicNote01Icon}
+                  size={16}
+                  className="shrink-0"
+                />
                 Now Playing
               </div>
               <p className="font-heading text-xl sm:text-2xl font-semibold text-foreground truncate">

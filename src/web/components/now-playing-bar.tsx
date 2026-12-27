@@ -37,16 +37,15 @@ export function NowPlayingStrip({
             onClick={onNavigate}
             className="block w-full min-w-0 space-y-2 rounded-[var(--radius)] border border-border bg-card p-2.5 transition-colors hover:bg-secondary/40 hover:no-underline"
           >
-            <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500 animate-pulse" />
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap animate-pulse">
+                <HugeiconsIcon
+                  icon={MusicNote01Icon}
+                  size={15}
+                  className="shrink-0"
+                />
                 Now Playing
               </span>
-              <HugeiconsIcon
-                icon={MusicNote01Icon}
-                size={12}
-                className="shrink-0 opacity-80"
-              />
             </div>
             <div className="flex items-center gap-2.5 min-w-0">
               <MediaPoster
@@ -80,16 +79,15 @@ export function NowPlayingStrip({
 
         {game ? (
           <div className="w-full min-w-0 space-y-2 rounded-[var(--radius)] border border-border bg-card p-2.5">
-            <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap animate-pulse">
+                <HugeiconsIcon
+                  icon={GameController01Icon}
+                  size={15}
+                  className="shrink-0"
+                />
                 Playing on Steam
               </span>
-              <HugeiconsIcon
-                icon={GameController01Icon}
-                size={12}
-                className="shrink-0 opacity-80"
-              />
             </div>
             <div className="flex items-center gap-2.5 min-w-0">
               <MediaPoster
@@ -141,9 +139,8 @@ export function NowPlayingStrip({
             square
           />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:text-sm font-medium text-indigo-600 dark:text-indigo-400">
-              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-indigo-500 animate-pulse" />
-              <HugeiconsIcon icon={MusicNote01Icon} size={14} />
+            <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs sm:text-sm font-medium text-indigo-600 dark:text-indigo-400 animate-pulse">
+              <HugeiconsIcon icon={MusicNote01Icon} size={15} className="shrink-0" />
               Now Playing
             </div>
             <p className="truncate text-sm font-semibold text-foreground leading-snug mt-0.5">
@@ -166,9 +163,8 @@ export function NowPlayingStrip({
             size="sm"
           />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:text-sm font-medium text-emerald-600 dark:text-emerald-400">
-              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
-              <HugeiconsIcon icon={GameController01Icon} size={14} />
+            <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs sm:text-sm font-medium text-emerald-600 dark:text-emerald-400 animate-pulse">
+              <HugeiconsIcon icon={GameController01Icon} size={15} className="shrink-0" />
               Playing on Steam
             </div>
             {game.itemId ? (

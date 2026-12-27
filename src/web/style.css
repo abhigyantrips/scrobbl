@@ -474,6 +474,7 @@ textarea:focus-visible {
   border-radius: 0;
   box-shadow: none;
   outline: none;
+  font-size: var(--text-sm);
 }
 .search-field [data-slot="input"]:focus-visible {
   outline: none;

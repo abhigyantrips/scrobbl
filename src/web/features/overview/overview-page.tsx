@@ -117,6 +117,43 @@ function DailyActivityTooltip({
   );
 }
 
+const MINUTE_TICK_STEPS_SMALL = [15, 30] as const;
+const MINUTE_TICK_STEPS_HOURS = [
+  60, 120, 180, 240, 300, 360, 480, 600, 720,
+] as const;
+
+function computeMinuteAxisTicks(
+  days: ReadonlyArray<{
+    movie: number;
+    tv: number;
+    anime: number;
+    game: number;
+    book: number;
+    music: number;
+  }>,
+): { max: number; ticks: number[] } {
+  let maxVal = 0;
+  for (const d of days) {
+    const total = d.movie + d.tv + d.anime + d.game + d.book + d.music;
+    if (total > maxVal) maxVal = total;
+  }
+  if (maxVal <= 0) {
+    return { max: 60, ticks: [0, 30, 60] };
+  }
+
+  const candidates =
+    maxVal <= 60 ? MINUTE_TICK_STEPS_SMALL : MINUTE_TICK_STEPS_HOURS;
+  const step: number =
+    candidates.find((s) => Math.ceil(maxVal / s) <= 4) ??
+    Math.max(60, Math.ceil(maxVal / (4 * 60)) * 60);
+  const count = Math.max(1, Math.ceil(maxVal / step));
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i += 1) {
+    ticks.push(i * step);
+  }
+  return { max: count * step, ticks };
+}
+
 export function OverviewPage() {
   const search = useSearch({ from: "/" });
   const navigate = useNavigate({ from: "/" });
@@ -248,6 +285,8 @@ export function OverviewPage() {
         ? `${TIME_RANGE_DESCRIPTIONS[range]} · ${totalLogEntries} ${totalLogEntries === 1 ? "entry" : "entries"}`
         : `${TIME_RANGE_DESCRIPTIONS[range]} · No activity recorded yet`;
 
+  const activityYAxis = computeMinuteAxisTicks(data.dailyActivity);
+
   return (
     <main className="page-shell space-y-4 sm:space-y-6">
       {/* Header + Range switcher */}
@@ -352,7 +391,7 @@ export function OverviewPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data.dailyActivity}
-                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                  margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
                 >
                   <CartesianGrid
                     vertical={false}
@@ -361,16 +400,24 @@ export function OverviewPage() {
                   <XAxis
                     dataKey="date"
                     tickFormatter={formatShortDate}
-                    tick={{ fontSize: "var(--text-sm)", fill: "var(--muted-foreground)" }}
+                    tick={{
+                      fontSize: "var(--text-sm)",
+                      fill: "var(--muted-foreground)",
+                    }}
                     axisLine={false}
                     tickLine={false}
                     tickMargin={10}
                     minTickGap={32}
                   />
                   <YAxis
-                    width={48}
+                    width={68}
+                    domain={[0, activityYAxis.max]}
+                    ticks={activityYAxis.ticks}
                     tickFormatter={formatChartMinutes}
-                    tick={{ fontSize: "var(--text-sm)", fill: "var(--muted-foreground)" }}
+                    tick={{
+                      fontSize: "var(--text-sm)",
+                      fill: "var(--muted-foreground)",
+                    }}
                     axisLine={false}
                     tickLine={false}
                     tickMargin={8}
