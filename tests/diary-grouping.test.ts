@@ -102,16 +102,16 @@ test("summarizeDiaryItemGroup aggregates multi-session games into total duration
   ]);
 
   assert.deepEqual(summarizeDiaryItemGroup(group), {
-    titleBadge: "3 sessions",
-    cumulation: "6h 30m",
+    titleBadge: "3 Sessions",
+    cumulation: "6 Hrs 30 Mins",
   });
 
   assert.deepEqual(formatDiarySubEntry(group.entries[0]), {
-    primary: "3h",
+    primary: "3 Hrs",
     secondary: null,
   });
   assert.deepEqual(formatDiarySubEntry(group.entries[2]), {
-    primary: "1h 30m",
+    primary: "1 Hr 30 Mins",
     secondary: null,
   });
 });
@@ -125,17 +125,17 @@ test("summarizeDiaryItemGroup shows total episodes next to title and total durat
   ]);
 
   assert.deepEqual(summarizeDiaryItemGroup(group), {
-    titleBadge: "5 eps",
-    cumulation: "2h",
+    titleBadge: "5 Episodes",
+    cumulation: "2 Hrs",
   });
 
   assert.deepEqual(formatDiarySubEntry(group.entries[0]), {
     primary: "Ep 1028–1030",
-    secondary: "1h 12m",
+    secondary: "1 Hr 12 Mins",
   });
   assert.deepEqual(formatDiarySubEntry(group.entries[2]), {
     primary: "Ep 1027",
-    secondary: "24m",
+    secondary: "24 Mins",
   });
 });
 
@@ -146,14 +146,14 @@ test("single-entry anime and TV place episode badge next to title and duration o
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(singleAnime), {
     titleBadge: "Ep 14",
-    cumulation: "24m",
+    cumulation: "24 Mins",
   });
 
   const [noDurationAnime] = groupDayEntriesByItem([
     makeLog({ id: "f2", item: frieren, epStart: 15, epEnd: 17, durationMinutes: null }),
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(noDurationAnime), {
-    titleBadge: "3 eps",
+    titleBadge: "3 Episodes",
     cumulation: "Ep 15–17",
   });
 
@@ -163,8 +163,8 @@ test("single-entry anime and TV place episode badge next to title and duration o
     makeLog({ id: "t2", item: sev, season: 2, epStart: 3, epEnd: 3, durationMinutes: 45 }),
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(tvGroup), {
-    titleBadge: "2 eps",
-    cumulation: "1h 30m",
+    titleBadge: "2 Episodes",
+    cumulation: "1 Hr 30 Mins",
   });
   assert.equal(formatEntryEpisodeLabel(tvGroup.entries[0]), "S02 E04");
 });
@@ -185,7 +185,7 @@ test("book and movie groups summarize cumulation cleanly", () => {
     makeLog({ id: "b3", item: hailMary, pageStart: 120, pageEnd: 165, pagesRead: 46, progressPercent: 33 }),
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(multiBook), {
-    titleBadge: "2 sessions",
+    titleBadge: "2 Sessions",
     cumulation: "91p · 42%",
   });
   assert.deepEqual(formatDiarySubEntry(multiBook.entries[0]), {
@@ -199,7 +199,7 @@ test("book and movie groups summarize cumulation cleanly", () => {
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(completedMovie), {
     titleBadge: null,
-    cumulation: "2h 46m",
+    cumulation: "2 Hrs 46 Mins",
   });
 
   const [partialMovie] = groupDayEntriesByItem([
@@ -207,7 +207,7 @@ test("book and movie groups summarize cumulation cleanly", () => {
   ]);
   assert.deepEqual(summarizeDiaryItemGroup(partialMovie), {
     titleBadge: "45%",
-    cumulation: "1h 15m",
+    cumulation: "1 Hr 15 Mins",
   });
 });
 

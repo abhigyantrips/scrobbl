@@ -190,7 +190,7 @@ export function OverviewPage() {
       sub:
         data.kpis.movies.totalMinutes > 0
           ? formatHoursCompact(data.kpis.movies.totalMinutes)
-          : "0h watched",
+          : "0 Hrs watched",
     },
     {
       key: "tv" as const,
@@ -208,13 +208,13 @@ export function OverviewPage() {
       key: "game" as const,
       label: "Games Played",
       value: formatHoursCompact(data.kpis.games.totalMinutes),
-      sub: `${data.kpis.games.sessions} ${data.kpis.games.sessions === 1 ? "session" : "sessions"}`,
+      sub: `${data.kpis.games.sessions} ${data.kpis.games.sessions === 1 ? "Session" : "Sessions"}`,
     },
     {
       key: "book" as const,
       label: "Pages Read",
       value: data.kpis.books.pagesRead.toLocaleString(),
-      sub: `${data.kpis.books.logCount} ${data.kpis.books.logCount === 1 ? "session" : "sessions"}`,
+      sub: `${data.kpis.books.logCount} ${data.kpis.books.logCount === 1 ? "Session" : "Sessions"}`,
     },
     {
       key: "music" as const,
@@ -223,7 +223,7 @@ export function OverviewPage() {
       sub:
         data.kpis.music.estimatedMinutes > 0
           ? `~${formatHoursCompact(data.kpis.music.estimatedMinutes)}`
-          : "0h listened",
+          : "0 Hrs listened",
     },
   ];
 

@@ -493,14 +493,14 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   const headlineMetric = (() => {
     switch (item.kind) {
       case "game":
-        return `${formatDuration(totals.totalMinutes)} logged across ${totals.logCount} ${totals.logCount === 1 ? "session" : "sessions"}`;
+        return `${formatDuration(totals.totalMinutes)} logged across ${totals.logCount} ${totals.logCount === 1 ? "Session" : "Sessions"}`;
       case "movie":
         return `${totals.logCount} ${totals.logCount === 1 ? "log" : "logs"}${totals.totalMinutes > 0 ? ` · ${formatDuration(totals.totalMinutes)} watched` : ""}`;
       case "tv":
       case "anime":
-        return `${totals.totalEpisodes} ${totals.totalEpisodes === 1 ? "episode" : "episodes"} logged across ${totals.logCount} ${totals.logCount === 1 ? "entry" : "entries"}${totals.totalMinutes > 0 ? ` · ${formatDuration(totals.totalMinutes)} watched` : ""}`;
+        return `${totals.totalEpisodes} ${totals.totalEpisodes === 1 ? "Episode" : "Episodes"} logged across ${totals.logCount} ${totals.logCount === 1 ? "entry" : "entries"}${totals.totalMinutes > 0 ? ` · ${formatDuration(totals.totalMinutes)} watched` : ""}`;
       case "book":
-        return `${totals.totalPages.toLocaleString()} pages logged across ${totals.logCount} ${totals.logCount === 1 ? "session" : "sessions"}`;
+        return `${totals.totalPages.toLocaleString()} pages logged across ${totals.logCount} ${totals.logCount === 1 ? "Session" : "Sessions"}`;
     }
   })();
 
@@ -539,7 +539,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   <span className="text-sm text-muted-foreground tabular-nums">
                     ·{" "}
                     {item.kind === "anime" || item.kind === "tv"
-                      ? `${item.runtimeMinutes}m / ep`
+                      ? `${formatDuration(item.runtimeMinutes)} / Episode`
                       : formatDuration(item.runtimeMinutes)}
                   </span>
                 ) : null}
@@ -586,8 +586,8 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                   <Badge variant="secondary">
                     Lifetime: {episodeLifetime.totalEpisodes.toLocaleString()}{" "}
                     {episodeLifetime.totalEpisodes === 1
-                      ? "episode"
-                      : "episodes"}
+                      ? "Episode"
+                      : "Episodes"}
                     {episodeLifetime.estimatedMinutes != null
                       ? ` (~${formatDuration(episodeLifetime.estimatedMinutes)})`
                       : ""}
@@ -598,11 +598,11 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                     {item.kind === "tv" &&
                     episodeLifetime.baselineSeason != null &&
                     episodeLifetime.baselineEpisode != null
-                      ? `Baseline: before S${String(episodeLifetime.baselineSeason).padStart(2, "0")} E${String(episodeLifetime.baselineEpisode + 1).padStart(2, "0")}${episodeLifetime.baselineEpisodes != null ? ` (${episodeLifetime.baselineEpisodes.toLocaleString()} eps)` : ""}`
+                      ? `Baseline: before S${String(episodeLifetime.baselineSeason).padStart(2, "0")} E${String(episodeLifetime.baselineEpisode + 1).padStart(2, "0")}${episodeLifetime.baselineEpisodes != null ? ` (${episodeLifetime.baselineEpisodes.toLocaleString()} Episodes)` : ""}`
                       : episodeLifetime.baselineEpisodes != null
                         ? item.kind === "anime"
                           ? `Baseline: Ep 1–${episodeLifetime.baselineEpisodes.toLocaleString()}`
-                          : `Baseline: ${episodeLifetime.baselineEpisodes.toLocaleString()} prior eps`
+                          : `Baseline: ${episodeLifetime.baselineEpisodes.toLocaleString()} prior Episodes`
                         : "Baseline set"}
                   </Badge>
                 ) : null}

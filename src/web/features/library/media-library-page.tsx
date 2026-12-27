@@ -66,17 +66,17 @@ function formatCardMetric(kind: MediaKind, entry: LibraryItemSummary): string {
           : (entry.storeLifetimeMinutes ?? 0);
       const timeStr = minutes > 0 ? formatDuration(minutes) : null;
       if (timeStr && entry.logCount > 1) {
-        return `${timeStr} · ${entry.logCount} sessions`;
+        return `${timeStr} · ${entry.logCount} Sessions`;
       }
       if (timeStr) return timeStr;
-      return `${entry.logCount} ${entry.logCount === 1 ? "session" : "sessions"}`;
+      return `${entry.logCount} ${entry.logCount === 1 ? "Session" : "Sessions"}`;
     }
     case "tv":
     case "anime": {
       const totalEps =
         entry.totalEpisodes + (entry.item.baselineEpisodes ?? 0);
       if (totalEps > 0) {
-        const epText = `${totalEps.toLocaleString()} ${totalEps === 1 ? "ep" : "eps"}`;
+        const epText = `${totalEps.toLocaleString()} ${totalEps === 1 ? "Episode" : "Episodes"}`;
         return entry.totalMinutes > 0
           ? `${epText} · ${formatHoursCompact(entry.totalMinutes)}`
           : epText;
@@ -89,7 +89,7 @@ function formatCardMetric(kind: MediaKind, entry: LibraryItemSummary): string {
           ? `${entry.totalPages.toLocaleString()} / ${entry.item.pageCount.toLocaleString()}p`
           : `${entry.totalPages.toLocaleString()} pages`;
       }
-      return `${entry.logCount} ${entry.logCount === 1 ? "session" : "sessions"}`;
+      return `${entry.logCount} ${entry.logCount === 1 ? "Session" : "Sessions"}`;
     }
     case "movie": {
       if (entry.logCount > 1) {
@@ -210,7 +210,7 @@ export function MediaLibraryPage({
       subtitleParts.push(`${summary.totalPages.toLocaleString()} pages read`);
     } else if ((kind === "tv" || kind === "anime") && summary.totalEpisodes > 0) {
       subtitleParts.push(
-        `${summary.totalEpisodes.toLocaleString()} ${summary.totalEpisodes === 1 ? "episode" : "episodes"}`,
+        `${summary.totalEpisodes.toLocaleString()} ${summary.totalEpisodes === 1 ? "Episode" : "Episodes"}`,
       );
     } else if (summary.totalMinutes > 0) {
       subtitleParts.push(`${formatHoursCompact(summary.totalMinutes)} logged`);

@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { groupDayEntriesByItem } from "@/lib/diary-grouping";
 import {
+  formatDuration,
   formatLogUnit,
   formatShortDate,
   getLocalDateString,
@@ -81,17 +82,17 @@ const DEFAULT_TAG_SUGGESTIONS = [
 ];
 
 const GAME_QUICK_CHIPS = [
-  { label: "30m", minutes: 30 },
-  { label: "1h", minutes: 60 },
-  { label: "2h", minutes: 120 },
-  { label: "3h", minutes: 180 },
+  { label: "30 Mins", minutes: 30 },
+  { label: "1 Hr", minutes: 60 },
+  { label: "2 Hrs", minutes: 120 },
+  { label: "3 Hrs", minutes: 180 },
 ];
 
 const EPISODE_QUICK_CHIPS = [
-  { label: "1 ep", mode: "single" as const },
-  { label: "+1 ep", mode: "add" as const, delta: 1 },
-  { label: "+2 eps", mode: "add" as const, delta: 2 },
-  { label: "+3 eps", mode: "add" as const, delta: 3 },
+  { label: "1 Episode", mode: "single" as const },
+  { label: "+1 Episode", mode: "add" as const, delta: 1 },
+  { label: "+2 Episodes", mode: "add" as const, delta: 2 },
+  { label: "+3 Episodes", mode: "add" as const, delta: 3 },
 ];
 
 const BOOK_PAGE_QUICK_CHIPS = [10, 25, 50] as const;
@@ -560,9 +561,9 @@ export function QuickLogModal() {
       s === 1
         ? start === 2
           ? "I've already watched S01 E01 before"
-          : `I've already watched S01 E01–E${pad2(start - 1)} before (${start - 1} eps)`
+          : `I've already watched S01 E01–E${pad2(start - 1)} before (${start - 1} Episodes)`
         : knownTotal != null
-          ? `I've already watched everything before S${pad2(s)} E${pad2(start)} (${knownTotal.toLocaleString()} eps)`
+          ? `I've already watched everything before S${pad2(s)} E${pad2(start)} (${knownTotal.toLocaleString()} Episodes)`
           : `I've already watched everything before S${pad2(s)} E${pad2(start)}`;
 
     const willEnrichFromTmdb =
@@ -1208,8 +1209,8 @@ export function QuickLogModal() {
                     : ""}
                   {runtimeMinutes
                     ? kind === "anime" || kind === "tv"
-                      ? ` · ${runtimeMinutes}m/ep`
-                      : ` · ${runtimeMinutes}m`
+                      ? ` · ${formatDuration(runtimeMinutes)} / Episode`
+                      : ` · ${formatDuration(runtimeMinutes)}`
                     : ""}
                   {pageCount ? ` · ${pageCount} pages` : ""}
                 </p>
@@ -1291,13 +1292,13 @@ export function QuickLogModal() {
                           }
                         />
                       </div>
-                      {moviePreviewPercent != null ? (
+                      {moviePreviewPercent != null && runtimeMinutes != null ? (
                         <p className="col-span-3 text-sm text-muted-foreground tabular-nums">
                           Auto-calculated progress:{" "}
                           <span className="font-medium text-foreground">
                             {moviePreviewPercent}%
                           </span>{" "}
-                          of {runtimeMinutes}m runtime
+                          of {formatDuration(runtimeMinutes)} runtime
                         </p>
                       ) : null}
                     </div>

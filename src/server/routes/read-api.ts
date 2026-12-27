@@ -62,11 +62,14 @@ function sendWithEtag(
 }
 
 function formatDuration(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
-  if (hours > 0) return `${hours}h`;
-  return `${mins}m`;
+  const safe = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  const hrLabel = hours === 1 ? "Hr" : "Hrs";
+  const minLabel = mins === 1 ? "Min" : "Mins";
+  if (hours > 0 && mins > 0) return `${hours} ${hrLabel} ${mins} ${minLabel}`;
+  if (hours > 0) return `${hours} ${hrLabel}`;
+  return `${mins} ${minLabel}`;
 }
 
 function formatLogBadge(log: ConsumptionLogWithItem): string {

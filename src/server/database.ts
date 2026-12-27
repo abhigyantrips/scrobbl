@@ -2619,9 +2619,11 @@ export class ScrobblDatabase {
       const safe = Math.max(0, Math.round(minutes));
       const h = Math.floor(safe / 60);
       const m = safe % 60;
-      if (h > 0 && m > 0) return `${h}h ${m}m`;
-      if (h > 0) return `${h}h`;
-      return `${m}m`;
+      const hrLabel = h === 1 ? "Hr" : "Hrs";
+      const minLabel = m === 1 ? "Min" : "Mins";
+      if (h > 0 && m > 0) return `${h} ${hrLabel} ${m} ${minLabel}`;
+      if (h > 0) return `${h} ${hrLabel}`;
+      return `${m} ${minLabel}`;
     };
 
     const formatLogUnitShort = (log: ConsumptionLog): string => {

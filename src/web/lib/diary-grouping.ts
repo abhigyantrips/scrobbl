@@ -150,7 +150,7 @@ export function summarizeDiaryItemGroup(
   }
 
   const hasDuration = totalMinutes > 0;
-  const sessionBadge = `${entries.length} sessions`;
+  const sessionBadge = `${entries.length} Sessions`;
 
   switch (kind) {
     case "game":
@@ -168,20 +168,20 @@ export function summarizeDiaryItemGroup(
         if (hasDuration) {
           return {
             titleBadge:
-              epCount > 1 ? `${epLabel} · ${epCount} eps` : epLabel,
+              epCount > 1 ? `${epLabel} · ${epCount} Episodes` : epLabel,
             cumulation: formatDuration(totalMinutes),
           };
         }
         return {
-          titleBadge: epCount > 1 ? `${epCount} eps` : null,
+          titleBadge: epCount > 1 ? `${epCount} Episodes` : null,
           cumulation: epLabel,
         };
       }
 
       const epBadge =
         totalEpisodes > 0
-          ? `${totalEpisodes} ${totalEpisodes === 1 ? "ep" : "eps"}`
-          : `${entries.length} logs`;
+          ? `${totalEpisodes} ${totalEpisodes === 1 ? "Episode" : "Episodes"}`
+          : `${entries.length} Logs`;
 
       return {
         titleBadge: epBadge,

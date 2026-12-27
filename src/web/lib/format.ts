@@ -98,23 +98,33 @@ export function formatDuration(minutes: number): string {
   const safe = Math.max(0, Math.round(minutes));
   const hours = Math.floor(safe / 60);
   const mins = safe % 60;
-  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
-  if (hours > 0) return `${hours}h`;
-  return `${mins}m`;
+  const hrLabel = hours === 1 ? "Hr" : "Hrs";
+  const minLabel = mins === 1 ? "Min" : "Mins";
+  if (hours > 0 && mins > 0) return `${hours} ${hrLabel} ${mins} ${minLabel}`;
+  if (hours > 0) return `${hours} ${hrLabel}`;
+  return `${mins} ${minLabel}`;
 }
 
 export function formatHoursCompact(minutes: number): string {
-  if (minutes <= 0) return "0h";
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes <= 0) return "0 Hrs";
+  if (minutes < 60) {
+    const mins = Math.round(minutes);
+    return `${mins} ${mins === 1 ? "Min" : "Mins"}`;
+  }
   const hours = minutes / 60;
-  return hours >= 10 ? `${Math.round(hours)}h` : `${hours.toFixed(1)}h`;
+  const val = hours >= 10 ? Math.round(hours) : Number(hours.toFixed(1));
+  return `${val} ${val === 1 ? "Hr" : "Hrs"}`;
 }
 
 export function formatChartMinutes(minutes: number): string {
   if (minutes <= 0) return "0";
-  if (minutes < 60) return `${Math.round(minutes)}m`;
+  if (minutes < 60) {
+    const mins = Math.round(minutes);
+    return `${mins} ${mins === 1 ? "Min" : "Mins"}`;
+  }
   const hours = minutes / 60;
-  return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  const val = Number.isInteger(hours) ? hours : Number(hours.toFixed(1));
+  return `${val} ${val === 1 ? "Hr" : "Hrs"}`;
 }
 
 export function formatLogUnit(
@@ -148,14 +158,16 @@ export function formatLogUnit(
         end > start
           ? `E${String(start).padStart(2, "0")}–E${String(end).padStart(2, "0")}`
           : `E${String(start).padStart(2, "0")}`;
-      return count > 1 ? `${season} ${epStr} (${count} eps)` : `${season} ${epStr}`;
+      return count > 1
+        ? `${season} ${epStr} (${count} Episodes)`
+        : `${season} ${epStr}`;
     }
     case "anime": {
       const start = log.epStart ?? 1;
       const end = log.epEnd ?? start;
       const count = end - start + 1;
       const epStr = end > start ? `Ep ${start}–${end}` : `Ep ${start}`;
-      return count > 1 ? `${epStr} (${count} eps)` : epStr;
+      return count > 1 ? `${epStr} (${count} Episodes)` : epStr;
     }
     case "game":
       return log.durationMinutes != null
