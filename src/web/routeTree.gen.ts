@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MusicRouteImport } from './routes/music'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ItemIdRouteImport } from './routes/item.$id'
+import { Route as LibraryKindRouteImport } from './routes/library.$kind'
 import { Route as SettingsIgnoredRouteImport } from './routes/settings_.ignored'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const ItemIdRoute = ItemIdRouteImport.update({
   path: '/item/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LibraryKindRoute = LibraryKindRouteImport.update({
+  id: '/library/$kind',
+  path: '/library/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsIgnoredRoute = SettingsIgnoredRouteImport.update({
   id: '/settings_/ignored',
   path: '/settings/ignored',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/music': typeof MusicRoute
   '/settings': typeof SettingsRoute
   '/item/$id': typeof ItemIdRoute
+  '/library/$kind': typeof LibraryKindRoute
   '/settings/ignored': typeof SettingsIgnoredRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/music': typeof MusicRoute
   '/settings': typeof SettingsRoute
   '/item/$id': typeof ItemIdRoute
+  '/library/$kind': typeof LibraryKindRoute
   '/settings/ignored': typeof SettingsIgnoredRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/music': typeof MusicRoute
   '/settings': typeof SettingsRoute
   '/item/$id': typeof ItemIdRoute
+  '/library/$kind': typeof LibraryKindRoute
   '/settings_/ignored': typeof SettingsIgnoredRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/music'
     | '/settings'
     | '/item/$id'
+    | '/library/$kind'
     | '/settings/ignored'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/music'
     | '/settings'
     | '/item/$id'
+    | '/library/$kind'
     | '/settings/ignored'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/music'
     | '/settings'
     | '/item/$id'
+    | '/library/$kind'
     | '/settings_/ignored'
   fileRoutesById: FileRoutesById
 }
@@ -118,6 +130,7 @@ export interface RootRouteChildren {
   MusicRoute: typeof MusicRoute
   SettingsRoute: typeof SettingsRoute
   ItemIdRoute: typeof ItemIdRoute
+  LibraryKindRoute: typeof LibraryKindRoute
   SettingsIgnoredRoute: typeof SettingsIgnoredRoute
 }
 
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ItemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/library/$kind': {
+      id: '/library/$kind'
+      path: '/library/$kind'
+      fullPath: '/library/$kind'
+      preLoaderRoute: typeof LibraryKindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings_/ignored': {
       id: '/settings_/ignored'
       path: '/settings/ignored'
@@ -182,6 +202,7 @@ const rootRouteChildren: RootRouteChildren = {
   MusicRoute: MusicRoute,
   SettingsRoute: SettingsRoute,
   ItemIdRoute: ItemIdRoute,
+  LibraryKindRoute: LibraryKindRoute,
   SettingsIgnoredRoute: SettingsIgnoredRoute,
 }
 export const routeTree = rootRouteImport

@@ -24,15 +24,18 @@ export function KindIcon({
   kind,
   size = 15,
   className,
+  color,
 }: {
   kind: MediaKind | "music";
   size?: number;
   className?: string;
+  color?: string;
 }) {
   return (
     <HugeiconsIcon
       icon={KIND_ICON[kind]}
       size={size}
+      color={color}
       className={className}
     />
   );

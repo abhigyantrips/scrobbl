@@ -81,17 +81,18 @@ Break the 1,100-line single-scroll Settings page into a structured two-column Se
 
 ---
 
-## Phase 4: Library View, Overview & Diary Refinements
+## Phase 4: Per-Media Library Views, Overview & Diary Refinements
 
-Give tracked titles a proper home and remove dashboard redundancy.
+Give every media type its own explorable library + journaled notes view, let users toggle which libraries appear in the sidebar, and remove dashboard redundancy.
 
 ### Tasks — Phase 4
-- [ ] Add top-level **Library** view (`/library`) to browse, search, filter (by kind, source, ignored), and sort (last logged, total time, rating, title) all tracked items—including synced Steam/Epic games with zero recent sessions.
-- [ ] Make Overview KPI strip cells interactive drill-downs (clicking Movies/TV/Anime/Games/Books opens filtered Diary/Library; clicking Music opens Music).
-- [ ] Replace Overview's redundant `Recently Watched & Read` poster card with an **In Progress / Recently Active** card (with quick `+1` / log triggers) or a media-type breakdown.
-- [ ] Compress Diary's filter card into a single toolbar row (kind filter, search, date range, and a **Tags** popover/combobox instead of dumping all tags inline; show active filters as removable chips).
-- [ ] Replace hover-only Edit/Delete + shifting inline confirmation in Diary and Item History with a crisp `⋯` row action menu + clean delete confirmation.
-- [ ] Make tags clickable on Item Detail history rows (linking into filtered Diary).
+- [x] Add per-media **Library** views (`/library/movies`, `/library/tv`, `/library/anime`, `/library/games`, `/library/books`) backed by `GET /api/v1/library/:kind`, designed as a clean poster-first visual history (ordered by recency, compact caption with title/year + key metric, search/sort/tag filter, optional list view), with journaled notes clearly highlighted inside each title's Item Detail history.
+- [x] Add a **"Libraries"** section in `AppSidebar` and a **"Sidebar Libraries"** toggle card in **Settings → Visibility** so self-hosters can hide media types they don't track.
+- [x] Make Overview KPI strip cells interactive drill-downs into each media library (`/library/*` and `/music`).
+- [x] Replace Overview's redundant `Recently Watched & Read` poster card with a **Quick Continue** card (recently active titles with one-click `+ Log`).
+- [x] Compress Diary's filter card into a compact toolbar with a **Tags** popover (instead of dumping all tags inline) and removable active tag chips.
+- [x] Replace hover-only Edit/Delete + shifting inline confirmation in Diary and Item History with a crisp `⋯` row action menu + shadcn delete confirmation dialog.
+- [x] Make tags clickable on Item Detail history rows (linking into filtered Diary).
 
 ---
 

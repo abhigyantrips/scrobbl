@@ -17,6 +17,7 @@ export async function invalidateMediaQueries(
   const tasks: Promise<unknown>[] = [
     qc.invalidateQueries({ queryKey: ["overview"] }),
     qc.invalidateQueries({ queryKey: ["diary"] }),
+    qc.invalidateQueries({ queryKey: ["library"] }),
     qc.invalidateQueries({ queryKey: ["now-playing"] }),
     qc.invalidateQueries({ queryKey: ["ignored-items"] }),
     qc.invalidateQueries({ queryKey: ["settings"] }),

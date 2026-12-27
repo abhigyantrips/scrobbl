@@ -92,6 +92,14 @@
   --success-hover: #cde4c2;
   --overlay: #121214cc;
 
+  /* Media kind architectural accents */
+  --accent-movie: #e11d48;
+  --accent-tv: #0284c7;
+  --accent-anime: #7c3aed;
+  --accent-game: #059669;
+  --accent-book: #d97706;
+  --accent-music: #4f46e5;
+
   --radius: 12px;
   --panel-radius: calc(var(--radius) * 1.4);
   --control-height: 42px;
@@ -119,6 +127,14 @@
   --success: #29412b;
   --success-foreground: #b9dba8;
   --success-hover: #355337;
+
+  /* Media kind architectural accents (dark-tuned) */
+  --accent-movie: #fb7185;
+  --accent-tv: #38bdf8;
+  --accent-anime: #a78bfa;
+  --accent-game: #34d399;
+  --accent-book: #fbbf24;
+  --accent-music: #818cf8;
 }
 
 @layer base {
@@ -601,6 +617,16 @@ textarea:focus-visible {
   overflow: hidden;
   min-height: 36px;
 }
+[data-slot="sidebar-group-label"] {
+  height: auto;
+  padding: 0 12px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+}
 [data-slot="sidebar-menu"] {
   gap: 5px;
 }
@@ -628,14 +654,14 @@ textarea:focus-visible {
   color: var(--foreground);
   font-weight: 600;
 }
-[data-slot="sidebar-menu-button"][aria-current="page"]::before {
+[data-slot="sidebar-menu-button"][data-active="true"]::before {
   content: "";
   position: absolute;
   left: 0;
   top: 10px;
   bottom: 10px;
   width: 3px;
-  background: var(--primary);
+  background: var(--nav-accent, var(--primary));
   border-radius: 3px;
 }
 [data-slot="sidebar-menu-button"].sign-out-button {
@@ -687,12 +713,31 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--border);
   background: var(--card);
 }
+.topbar-accent-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  opacity: 0.85;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
 .topbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 14px;
+}
+
+.poster-card {
+  border-color: var(--border);
+  transition: border-color 0.15s ease;
+}
+.poster-card:hover,
+.poster-card:focus-visible {
+  border-color: color-mix(in srgb, var(--media-accent, var(--foreground)) 55%, var(--border));
 }
 
 .kpi-strip {
@@ -705,6 +750,7 @@ textarea:focus-visible {
   overflow: hidden;
 }
 .kpi-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -713,6 +759,23 @@ textarea:focus-visible {
   background: var(--card);
   color: var(--card-foreground);
   min-width: 0;
+  transition: background-color 0.15s ease;
+}
+.kpi-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--kpi-accent, var(--primary));
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.kpi-cell:hover::before,
+.kpi-cell:focus-visible::before {
+  opacity: 0.9;
 }
 @media (min-width: 640px) {
   .kpi-strip {

@@ -26,6 +26,8 @@ import {
   formatRelativeTime,
   MEDIA_KIND_COLORS,
   MEDIA_KIND_LABELS,
+  MEDIA_KIND_PROSE_PLURAL,
+  MEDIA_KIND_PROSE_SINGULAR,
   MEDIA_KIND_SINGULAR,
 } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
@@ -253,7 +255,7 @@ export function IgnoredItemsSection() {
               placeholder={
                 kind === "game"
                   ? "Search games or filter synced Steam / Epic library…"
-                  : `Search ${MEDIA_KIND_LABELS[kind].toLowerCase()}…`
+                  : `Search ${MEDIA_KIND_PROSE_PLURAL[kind]}…`
               }
             />
           </div>
@@ -353,7 +355,7 @@ export function IgnoredItemsSection() {
                     </ul>
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      No matching {MEDIA_KIND_LABELS[kind].toLowerCase()} found.
+                      No matching {MEDIA_KIND_PROSE_PLURAL[kind]} found.
                     </p>
                   )}
 
@@ -363,7 +365,7 @@ export function IgnoredItemsSection() {
                       <span className="font-medium text-foreground">
                         &ldquo;{searchText.trim()}&rdquo;
                       </span>{" "}
-                      as a manual {MEDIA_KIND_SINGULAR[kind].toLowerCase()}.
+                      as a manual {MEDIA_KIND_PROSE_SINGULAR[kind]}.
                     </span>
                     <Button
                       size="sm"
@@ -372,7 +374,7 @@ export function IgnoredItemsSection() {
                       onClick={handleIgnoreManualTitle}
                     >
                       <HugeiconsIcon icon={Add01Icon} size={14} />
-                      Add &amp; ignore
+                      Add &amp; Ignore
                     </Button>
                   </div>
                 </>
@@ -512,7 +514,7 @@ export function IgnoredItemsSection() {
                       onClick={() => unignoreMutation.mutate(item.id)}
                     >
                       <HugeiconsIcon icon={ViewIcon} size={14} />
-                      {isBusy ? "Restoring…" : "Un-ignore"}
+                      {isBusy ? "Restoring…" : "Un-Ignore"}
                     </Button>
                   </li>
                 );

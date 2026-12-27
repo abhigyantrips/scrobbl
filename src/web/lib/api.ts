@@ -11,6 +11,8 @@ import type {
   InstanceInfo,
   ItemDetailResponse,
   ItemSuggestionResponse,
+  LibraryResponse,
+  LibrarySort,
   MediaItem,
   MediaKind,
   MediaProvider,
@@ -113,6 +115,26 @@ export function fetchDiary(params: DiaryFetchParams): Promise<DiaryResponse> {
   if (params.limit) qs.set("limit", String(params.limit));
   const query = qs.toString();
   return apiFetch(`/api/v1/diary${query ? `?${query}` : ""}`);
+}
+
+export type LibraryFetchParams = {
+  q?: string;
+  tag?: string;
+  sort?: LibrarySort;
+};
+
+export function fetchLibrary(
+  kind: MediaKind,
+  params: LibraryFetchParams = {},
+): Promise<LibraryResponse> {
+  const qs = new URLSearchParams();
+  if (params.q?.trim()) qs.set("q", params.q.trim());
+  if (params.tag) qs.set("tag", params.tag);
+  if (params.sort && params.sort !== "recent") qs.set("sort", params.sort);
+  const query = qs.toString();
+  return apiFetch(
+    `/api/v1/library/${encodeURIComponent(kind)}${query ? `?${query}` : ""}`,
+  );
 }
 
 export function fetchMusic(params: {

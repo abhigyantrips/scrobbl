@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCanGoBack, useRouter } from "@tanstack/react-router";
+import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   Delete02Icon,
   Edit02Icon,
+  MoreHorizontalIcon,
   StarIcon,
   ViewIcon,
   ViewOffIcon,
 } from "@hugeicons/core-free-icons";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import type { ConsumptionLog } from "../../../shared/types";
 import type { OverrideResetField } from "../../../shared/validation";
 import {
   deleteLog,
@@ -31,6 +33,16 @@ import { useQuickLog } from "@/lib/quick-log-context";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { BackButton, PageLink } from "@/components/page-link";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +54,11 @@ import {
 } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type CoverMode = "default" | "url" | "upload" | "hide";
@@ -87,13 +104,69 @@ function FieldLabel({
   );
 }
 
+function HistoryRowMenu({
+  onEdit,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground opacity-75 sm:opacity-45 sm:group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 transition-opacity"
+            title="Entry actions"
+            aria-label="Entry actions"
+          />
+        }
+      >
+        <HugeiconsIcon icon={MoreHorizontalIcon} size={15} />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-36 p-1.5 gap-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onEdit();
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-secondary cursor-pointer"
+        >
+          <HugeiconsIcon
+            icon={Edit02Icon}
+            size={14}
+            className="text-muted-foreground"
+          />
+          <span>Edit</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onDelete();
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-destructive/10 cursor-pointer"
+        >
+          <HugeiconsIcon icon={Delete02Icon} size={14} />
+          <span>Delete</span>
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ItemDetailPage({ itemId }: { itemId: string }) {
   const { openQuickLog } = useQuickLog();
   const queryClient = useQueryClient();
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const previousRoute = usePreviousRoute();
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [logToDelete, setLogToDelete] = useState<ConsumptionLog | null>(null);
   const [editItemOpen, setEditItemOpen] = useState(false);
 
   const [editTitle, setEditTitle] = useState("");
@@ -119,7 +192,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   const deleteMutation = useMutation({
     mutationFn: (logId: string) => deleteLog(logId),
     onSuccess: async () => {
-      setConfirmDeleteId(null);
+      setLogToDelete(null);
       await invalidateMediaQueries(queryClient, itemId);
     },
   });
@@ -541,11 +614,11 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                 onClick={() => openQuickLog({ presetItem: item })}
               >
                 <HugeiconsIcon icon={Add01Icon} size={16} />
-                Log another
+                Log Another
               </Button>
               <Button variant="outline" onClick={openMetadataModal}>
                 <HugeiconsIcon icon={Edit02Icon} size={15} />
-                Edit metadata
+                Edit Metadata
               </Button>
               <Button
                 variant="outline"
@@ -559,7 +632,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                 {toggleIgnoreMutation.isPending
                   ? "Saving…"
                   : item.ignored
-                    ? "Un-ignore"
+                    ? "Un-Ignore"
                     : "Ignore"}
               </Button>
             </div>
@@ -582,7 +655,6 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
             <ul className="divide-y divide-border">
               {logs.map((log) => {
                 const sourceLabel = formatSourceLabel(log.source);
-                const isConfirming = confirmDeleteId === log.id;
                 return (
                   <li
                     key={log.id}
@@ -610,67 +682,35 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                         ) : null}
                       </div>
 
-                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          onClick={() =>
-                            openQuickLog({ editLog: { ...log, item } })
-                          }
-                          title="Edit entry"
-                          aria-label="Edit entry"
-                        >
-                          <HugeiconsIcon icon={Edit02Icon} size={15} />
-                        </Button>
-                        {isConfirming ? (
-                          <>
-                            <Button
-                              size="xs"
-                              variant="destructive"
-                              disabled={deleteMutation.isPending}
-                              onClick={() => deleteMutation.mutate(log.id)}
-                            >
-                              Delete
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            onClick={() => setConfirmDeleteId(log.id)}
-                            title="Delete entry"
-                            aria-label="Delete entry"
-                          >
-                            <HugeiconsIcon icon={Delete02Icon} size={15} />
-                          </Button>
-                        )}
-                      </div>
+                      <HistoryRowMenu
+                        onEdit={() =>
+                          openQuickLog({ editLog: { ...log, item } })
+                        }
+                        onDelete={() => setLogToDelete(log)}
+                      />
                     </div>
 
                     {log.tags.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {log.tags.map((tag) => (
-                          <span
+                          <Link
                             key={tag}
-                            className="rounded-md bg-secondary px-2 py-0.5 text-sm text-secondary-foreground"
+                            to="/diary"
+                            search={{ kind: item.kind, tag }}
+                            className="rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground hover:bg-[var(--control-hover)] transition-colors hover:no-underline"
                           >
                             #{tag}
-                          </span>
+                          </Link>
                         ))}
                       </div>
                     ) : null}
 
                     {log.note ? (
-                      <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
-                        {log.note}
-                      </p>
+                      <div className="rounded-lg border border-border/75 bg-background px-3.5 py-2.5">
+                        <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                          {log.note}
+                        </p>
+                      </div>
                     ) : null}
                   </li>
                 );
@@ -770,8 +810,8 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                           onClick={() => fileInputRef.current?.click()}
                         >
                           {pendingPosterFile || item.localPoster
-                            ? "Replace image"
-                            : "Choose image"}
+                            ? "Replace Image"
+                            : "Choose Image"}
                         </Button>
                         <span className="text-sm text-muted-foreground truncate max-w-52">
                           {pendingPosterFile
@@ -935,7 +975,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
                     disabled={isSavingOverrides}
                     onClick={() => resetAllMutation.mutate()}
                   >
-                    Reset all
+                    Reset All
                   </Button>
                 ) : null}
               </div>
@@ -959,6 +999,45 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Entry Confirmation */}
+      <AlertDialog
+        open={Boolean(logToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setLogToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete log entry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {logToDelete ? (
+                <>
+                  Remove {formatLogUnit(logToDelete)} logged on{" "}
+                  {formatDiaryDayHeading(logToDelete.loggedDate)}? This cannot
+                  be undone.
+                </>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (logToDelete) {
+                  deleteMutation.mutate(logToDelete.id);
+                }
+              }}
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete Entry"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

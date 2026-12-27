@@ -1,6 +1,25 @@
 export const MEDIA_KINDS = ["movie", "tv", "anime", "game", "book"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
+export const LIBRARY_SECTIONS = [
+  "movie",
+  "tv",
+  "anime",
+  "game",
+  "book",
+  "music",
+] as const;
+export type LibrarySection = (typeof LIBRARY_SECTIONS)[number];
+
+export const LIBRARY_SORTS = [
+  "recent",
+  "time",
+  "rating",
+  "logs",
+  "title",
+] as const;
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
 export const MEDIA_PROVIDERS = [
   "tmdb",
   "anilist",
@@ -177,6 +196,7 @@ export type ProfileSettings = {
   bio: string;
   timezone: string;
   hideIgnoredItems: boolean;
+  visibleLibraries: LibrarySection[];
 };
 
 export type IgnoredMediaItemSummary = {
@@ -318,6 +338,40 @@ export type DiaryResponse = {
   availableTags: string[];
   nextCursor: string | null;
   totalCount: number;
+};
+
+export type LibraryItemSummary = {
+  item: MediaItem;
+  logCount: number;
+  totalMinutes: number;
+  totalEpisodes: number;
+  totalPages: number;
+  averageRating: number | null;
+  ratingCount: number;
+  noteCount: number;
+  latestUnit: string | null;
+  lastLoggedAt: number | null;
+  lastLoggedDate: string | null;
+  tags: string[];
+  storeLifetimeMinutes: number | null;
+};
+
+export type LibrarySummary = {
+  totalItems: number;
+  totalLogs: number;
+  totalMinutes: number;
+  totalEpisodes: number;
+  totalPages: number;
+  notesCount: number;
+  ratedCount: number;
+  averageRating: number | null;
+};
+
+export type LibraryResponse = {
+  kind: MediaKind;
+  summary: LibrarySummary;
+  availableTags: string[];
+  items: LibraryItemSummary[];
 };
 
 export type GameLifetimeReference = {

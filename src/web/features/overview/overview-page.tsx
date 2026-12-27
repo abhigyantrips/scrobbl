@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import {
   Bar,
   BarChart,
@@ -21,11 +21,13 @@ import {
   formatClockTime,
   formatDuration,
   formatHoursCompact,
+  formatLogUnit,
   formatShortDate,
   formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
   TIME_RANGE_DESCRIPTIONS,
 } from "@/lib/format";
+import { KIND_TO_SLUG } from "@/lib/library-routes";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
 import { DiaryLedger, groupLogsByDate } from "@/components/diary-ledger";
@@ -141,16 +143,20 @@ export function OverviewPage() {
     return groupLogsByDate(data.recentLogs.slice(0, 10));
   }, [data]);
 
-  const recentPosters = useMemo(() => {
-    if (!data) return [] as MediaItem[];
+  const activeQuickItems = useMemo(() => {
+    if (!data) return [] as { item: MediaItem; lastUnit: string; lastDate: string }[];
     const seen = new Set<string>();
-    const list: MediaItem[] = [];
+    const list: { item: MediaItem; lastUnit: string; lastDate: string }[] = [];
     for (const entry of data.recentLogs) {
-      if (entry.kind === "game") continue;
+      if (entry.kind === "movie" && entry.progressPercent === 100) continue;
       if (seen.has(entry.item.id)) continue;
       seen.add(entry.item.id);
-      list.push(entry.item);
-      if (list.length >= 8) break;
+      list.push({
+        item: entry.item,
+        lastUnit: formatLogUnit(entry),
+        lastDate: entry.loggedDate,
+      });
+      if (list.length >= 5) break;
     }
     return list;
   }, [data]);
@@ -253,29 +259,56 @@ export function OverviewPage() {
 
       {/* 6-metric KPI Strip */}
       <section className="kpi-strip">
-        {kpiCards.map((kpi) => (
-          <div key={kpi.key} className="kpi-cell">
-            <div className="flex items-center justify-between gap-2 text-sm text-foreground">
-              <span className="truncate">{kpi.label}</span>
-              <span
-                className={cn(
-                  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
-                  MEDIA_KIND_COLORS[kpi.key].badge,
-                )}
+        {kpiCards.map((kpi) => {
+          const accentVar = `var(--accent-${kpi.key})`;
+          const kpiStyle = { "--kpi-accent": accentVar } as CSSProperties;
+          const cellInner = (
+            <>
+              <div className="flex items-center justify-between gap-2 text-sm text-foreground">
+                <span className="truncate">{kpi.label}</span>
+                <span
+                  className="inline-flex shrink-0 items-center justify-center"
+                  style={{ color: accentVar }}
+                >
+                  <KindIcon kind={kpi.key} size={16} />
+                </span>
+              </div>
+              <div className="space-y-0.5 sm:space-y-1">
+                <div className="text-2xl sm:text-3xl font-normal tracking-[-0.03em] leading-tight text-foreground tabular-nums">
+                  {kpi.value}
+                </div>
+                <div className="text-xs text-muted-foreground tabular-nums truncate">
+                  {kpi.sub}
+                </div>
+              </div>
+            </>
+          );
+
+          if (kpi.key === "music") {
+            return (
+              <Link
+                key={kpi.key}
+                to="/music"
+                style={kpiStyle}
+                className="kpi-cell hover:bg-secondary/45 hover:no-underline"
               >
-                <KindIcon kind={kpi.key} size={14} />
-              </span>
-            </div>
-            <div className="space-y-0.5 sm:space-y-1">
-              <div className="text-2xl sm:text-3xl font-normal tracking-[-0.03em] leading-tight text-foreground tabular-nums">
-                {kpi.value}
-              </div>
-              <div className="text-sm text-muted-foreground tabular-nums truncate">
-                {kpi.sub}
-              </div>
-            </div>
-          </div>
-        ))}
+                {cellInner}
+              </Link>
+            );
+          }
+
+          return (
+            <Link
+              key={kpi.key}
+              to="/library/$kind"
+              params={{ kind: KIND_TO_SLUG[kpi.key] }}
+              style={kpiStyle}
+              className="kpi-cell hover:bg-secondary/45 hover:no-underline"
+            >
+              {cellInner}
+            </Link>
+          );
+        })}
       </section>
 
       {/* Stacked Daily Activity Chart */}
@@ -405,7 +438,7 @@ export function OverviewPage() {
               <CardDescription>Latest logged consumption</CardDescription>
             </div>
             <PageLink to="/diary" variant="card-action">
-              View full diary
+              View Full Diary
             </PageLink>
           </CardHeader>
           <CardContent>
@@ -415,7 +448,7 @@ export function OverviewPage() {
                 action={
                   <Button size="sm" onClick={() => openQuickLog()}>
                     <HugeiconsIcon icon={Add01Icon} size={15} />
-                    Log your first entry
+                    Log Your First Entry
                   </Button>
                 }
               />
@@ -432,6 +465,13 @@ export function OverviewPage() {
               <CardTitle>Top Games</CardTitle>
               <CardDescription>Hours played in this range</CardDescription>
             </div>
+            <PageLink
+              to="/library/$kind"
+              params={{ kind: "games" }}
+              variant="card-action"
+            >
+              Open Games
+            </PageLink>
           </CardHeader>
           <CardContent>
             {data.topGames.length === 0 ? (
@@ -479,7 +519,7 @@ export function OverviewPage() {
               <CardDescription>Top artists & latest scrobbles</CardDescription>
             </div>
             <PageLink to="/music" variant="card-action">
-              Open music
+              Open Music
             </PageLink>
           </CardHeader>
           <CardContent>
@@ -556,40 +596,62 @@ export function OverviewPage() {
           </CardContent>
         </Card>
 
-        {/* Recently Watched / Read Poster Strip */}
+        {/* Quick Continue / Recently Active */}
         <Card className="lg:col-span-5">
           <CardHeader>
             <div>
-              <CardTitle>Recently Watched & Read</CardTitle>
-              <CardDescription>Recent posters from your diary</CardDescription>
+              <CardTitle>Quick Continue</CardTitle>
+              <CardDescription>Jump back into active titles</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
-            {recentPosters.length === 0 ? (
-              <Empty text="Movies, shows, anime, and books you log will appear here." />
+            {activeQuickItems.length === 0 ? (
+              <Empty text="Ongoing shows, anime, books, and games will appear here for one-click logging." />
             ) : (
-              <div className="grid grid-cols-4 gap-3">
-                {recentPosters.map((item) => (
-                  <Link
+              <ul className="divide-y divide-border">
+                {activeQuickItems.map(({ item, lastUnit, lastDate }) => (
+                  <li
                     key={item.id}
-                    to="/item/$id"
-                    params={{ id: item.id }}
-                    className="group space-y-1.5 min-w-0 hover:no-underline"
-                    title={item.title}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                   >
-                    <MediaPoster
-                      src={item.posterUrl}
-                      alt={item.title}
-                      kind={item.kind}
-                      size="md"
-                      className="w-full h-auto aspect-[2/3] group-hover:opacity-90 transition-opacity"
-                    />
-                    <p className="truncate text-sm text-muted-foreground group-hover:text-foreground">
-                      {item.title}
-                    </p>
-                  </Link>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <Link
+                        to="/item/$id"
+                        params={{ id: item.id }}
+                        className="shrink-0"
+                      >
+                        <MediaPoster
+                          src={item.posterUrl}
+                          alt={item.title}
+                          kind={item.kind}
+                          size="xs"
+                        />
+                      </Link>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          to="/item/$id"
+                          params={{ id: item.id }}
+                          className="block truncate text-sm font-medium text-foreground hover:underline"
+                        >
+                          {item.title}
+                        </Link>
+                        <p className="truncate text-xs text-muted-foreground tabular-nums">
+                          {lastUnit} · {formatShortDate(lastDate)}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => openQuickLog({ presetItem: item })}
+                    >
+                      <HugeiconsIcon icon={Add01Icon} size={13} />
+                      Log
+                    </Button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </CardContent>
         </Card>

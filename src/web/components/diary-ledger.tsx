@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowRight01Icon,
   Delete02Icon,
   Edit02Icon,
+  MoreHorizontalIcon,
   StarIcon,
   ViewOffIcon,
 } from "@hugeicons/core-free-icons";
@@ -24,6 +27,11 @@ import {
 import { cn } from "@/lib/utils";
 import { MediaPoster } from "@/components/media-poster";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -49,87 +57,91 @@ export type DiaryLedgerProps = {
   days: DiaryDayGroup[];
   variant?: "compact" | "full";
   onEdit?: (entry: ConsumptionLogWithItem) => void;
-  onDelete?: (id: string) => void;
-  confirmDeleteId?: string | null;
-  onConfirmDeleteChange?: (id: string | null) => void;
-  isDeleting?: boolean;
+  onRequestDelete?: (entry: ConsumptionLogWithItem) => void;
   onTagClick?: (tag: string) => void;
 };
 
 type EntryActionsProps = {
   entry: ConsumptionLogWithItem;
   onEdit?: (entry: ConsumptionLogWithItem) => void;
-  onDelete?: (id: string) => void;
-  isConfirming: boolean;
-  onConfirmDeleteChange?: (id: string | null) => void;
-  isDeleting: boolean;
+  onRequestDelete?: (entry: ConsumptionLogWithItem) => void;
   compactButton?: boolean;
 };
 
 function EntryActions({
   entry,
   onEdit,
-  onDelete,
-  isConfirming,
-  onConfirmDeleteChange,
-  isDeleting,
+  onRequestDelete,
   compactButton = false,
 }: EntryActionsProps) {
+  const [open, setOpen] = useState(false);
   const btnClass = compactButton ? "h-6 w-6" : "h-7 w-7";
 
   return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center justify-end gap-0.5 transition-opacity",
-        isConfirming
-          ? "opacity-100"
-          : "w-[60px] opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 focus-within:opacity-100",
-      )}
-    >
-      {onEdit && !isConfirming ? (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className={btnClass}
-          onClick={() => onEdit(entry)}
-          title="Edit entry"
-          aria-label="Edit entry"
-        >
-          <HugeiconsIcon icon={Edit02Icon} size={14} />
-        </Button>
-      ) : null}
-      {onDelete ? (
-        isConfirming ? (
-          <>
+    <div className="flex w-7 shrink-0 items-center justify-end">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
             <Button
-              size="xs"
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={() => onDelete(entry.id)}
-            >
-              Delete
-            </Button>
-            <Button
-              size="xs"
+              size="icon-sm"
               variant="ghost"
-              onClick={() => onConfirmDeleteChange?.(null)}
+              className={cn(
+                btnClass,
+                "text-muted-foreground opacity-75 sm:opacity-45 sm:group-hover/row:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 transition-opacity",
+              )}
+              title="Entry actions"
+              aria-label="Entry actions"
+            />
+          }
+        >
+          <HugeiconsIcon icon={MoreHorizontalIcon} size={15} />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-40 p-1.5 gap-0.5">
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onEdit(entry);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-secondary cursor-pointer"
             >
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className={btnClass}
-            onClick={() => onConfirmDeleteChange?.(entry.id)}
-            title="Delete entry"
-            aria-label="Delete entry"
+              <HugeiconsIcon
+                icon={Edit02Icon}
+                size={14}
+                className="text-muted-foreground"
+              />
+              <span>Edit Entry</span>
+            </button>
+          ) : null}
+          <Link
+            to="/item/$id"
+            params={{ id: entry.itemId }}
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-secondary hover:no-underline"
           >
-            <HugeiconsIcon icon={Delete02Icon} size={14} />
-          </Button>
-        )
-      ) : null}
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={14}
+              className="text-muted-foreground"
+            />
+            <span>View Title</span>
+          </Link>
+          {onRequestDelete ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onRequestDelete(entry);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-destructive/10 cursor-pointer"
+            >
+              <HugeiconsIcon icon={Delete02Icon} size={14} />
+              <span>Delete Entry</span>
+            </button>
+          ) : null}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -204,14 +216,11 @@ export function DiaryLedger({
   days,
   variant = "compact",
   onEdit,
-  onDelete,
-  confirmDeleteId = null,
-  onConfirmDeleteChange,
-  isDeleting = false,
+  onRequestDelete,
   onTagClick,
 }: DiaryLedgerProps) {
   const isFull = variant === "full";
-  const hasActions = isFull && Boolean(onEdit || onDelete);
+  const hasActions = isFull && Boolean(onEdit || onRequestDelete);
 
   return (
     <div className="flex flex-col">
@@ -243,7 +252,6 @@ export function DiaryLedger({
                   const sourceLabel = isFull
                     ? formatSourceLabel(entry.source)
                     : null;
-                  const isConfirming = hasActions && confirmDeleteId === entry.id;
 
                   return (
                     <li
@@ -319,10 +327,7 @@ export function DiaryLedger({
                               <EntryActions
                                 entry={entry}
                                 onEdit={onEdit}
-                                onDelete={onDelete}
-                                isConfirming={isConfirming}
-                                onConfirmDeleteChange={onConfirmDeleteChange}
-                                isDeleting={isDeleting}
+                                onRequestDelete={onRequestDelete}
                               />
                             ) : null}
                           </div>
@@ -400,7 +405,7 @@ export function DiaryLedger({
                         {hasActions ? (
                           <span
                             aria-hidden="true"
-                            className="hidden sm:block sm:w-[60px] shrink-0"
+                            className="block w-7 shrink-0"
                           />
                         ) : null}
                       </div>
@@ -414,8 +419,6 @@ export function DiaryLedger({
                         const sourceLabel = isFull
                           ? formatSourceLabel(entry.source)
                           : null;
-                        const isConfirming =
-                          hasActions && confirmDeleteId === entry.id;
 
                         return (
                           <li
@@ -480,12 +483,7 @@ export function DiaryLedger({
                                     <EntryActions
                                       entry={entry}
                                       onEdit={onEdit}
-                                      onDelete={onDelete}
-                                      isConfirming={isConfirming}
-                                      onConfirmDeleteChange={
-                                        onConfirmDeleteChange
-                                      }
-                                      isDeleting={isDeleting}
+                                      onRequestDelete={onRequestDelete}
                                       compactButton
                                     />
                                   ) : null}

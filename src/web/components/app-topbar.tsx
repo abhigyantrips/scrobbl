@@ -3,31 +3,39 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   Moon02Icon,
+  SidebarLeftIcon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
+import { useActiveMediaSection } from "@/lib/active-media";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { useTheme } from "@/lib/theme";
 import { ScrobblLogo } from "./scrobbl-logo";
 import { Button } from "./ui/button";
-import { SidebarTrigger } from "./ui/sidebar";
+import { useSidebar } from "./ui/sidebar";
 
 export function AppTopbar() {
   const { theme, toggleTheme } = useTheme();
   const { openQuickLog } = useQuickLog();
+  const { toggleSidebar } = useSidebar();
+  const activeMedia = useActiveMediaSection();
 
   const themeLabel =
-    theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
 
   return (
     <header className="topbar sticky top-0 z-30">
       <div className="topbar-inner">
         <div className="flex items-center gap-2.5 min-w-0">
-          <SidebarTrigger
+          <Button
             variant="outline"
             size="icon"
             className="sidebar-toggle-button"
-            title="Toggle sidebar (Cmd+B)"
-          />
+            onClick={toggleSidebar}
+            aria-label="Toggle Sidebar"
+            title="Toggle Sidebar (Cmd+B)"
+          >
+            <HugeiconsIcon icon={SidebarLeftIcon} size={18} />
+          </Button>
           <Link
             to="/"
             aria-label="Scrobbl"
@@ -42,7 +50,7 @@ export function AppTopbar() {
             variant="default"
             className="hidden md:inline-flex control-sized px-4"
             onClick={() => openQuickLog()}
-            title="Log media (Shortcut: n or Cmd+K)"
+            title="Log Media (Shortcut: n or Cmd+K)"
           >
             <HugeiconsIcon icon={Add01Icon} size={16} />
             <span>Log</span>
@@ -59,7 +67,7 @@ export function AppTopbar() {
             size="sm"
             className="inline-flex md:hidden h-9 px-3"
             onClick={() => openQuickLog()}
-            aria-label="Log media"
+            aria-label="Log Media"
           >
             <HugeiconsIcon icon={Add01Icon} size={16} />
             <span>Log</span>
@@ -80,6 +88,13 @@ export function AppTopbar() {
           </Button>
         </div>
       </div>
+      {activeMedia ? (
+        <div
+          aria-hidden="true"
+          className="topbar-accent-line"
+          style={{ backgroundColor: `var(--accent-${activeMedia})` }}
+        />
+      ) : null}
     </header>
   );
 }

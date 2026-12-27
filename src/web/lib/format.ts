@@ -37,6 +37,22 @@ export const MEDIA_KIND_SINGULAR: Record<MediaKind, string> = {
   book: "Book",
 };
 
+export const MEDIA_KIND_PROSE_PLURAL: Record<MediaKind, string> = {
+  movie: "movies",
+  tv: "TV shows",
+  anime: "anime",
+  game: "games",
+  book: "books",
+};
+
+export const MEDIA_KIND_PROSE_SINGULAR: Record<MediaKind, string> = {
+  movie: "movie",
+  tv: "TV show",
+  anime: "anime",
+  game: "game",
+  book: "book",
+};
+
 export const MEDIA_KIND_COLORS: Record<
   MediaKind | "music",
   { badge: string; chart: string; dot: string }

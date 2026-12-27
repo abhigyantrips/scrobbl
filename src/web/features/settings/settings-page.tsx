@@ -17,12 +17,14 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import type {
-  ApiTokenSummary,
-  ProviderHealthEntry,
-  SpotifyImportSummary,
-  SyncRunResult,
-  TokenScope,
+import {
+  LIBRARY_SECTIONS,
+  type ApiTokenSummary,
+  type LibrarySection,
+  type ProviderHealthEntry,
+  type SpotifyImportSummary,
+  type SyncRunResult,
+  type TokenScope,
 } from "../../../shared/types";
 import type { SettingsTab } from "@/routes/settings";
 import {
@@ -38,9 +40,15 @@ import {
   triggerSteamSync,
   updateSettings,
 } from "@/lib/api";
-import { formatDuration, formatRelativeTime } from "@/lib/format";
+import {
+  formatDuration,
+  formatRelativeTime,
+  MEDIA_KIND_COLORS,
+} from "@/lib/format";
+import { LIBRARY_SECTION_LABELS } from "@/lib/library-routes";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { KindIcon } from "@/components/media-poster";
 import { SelectField } from "@/components/select-field";
 import {
   AlertDialog,
@@ -315,6 +323,26 @@ export function SettingsPage() {
     },
   });
 
+  const updateVisibleLibraries = useMutation({
+    mutationFn: (visibleLibraries: LibrarySection[]) =>
+      updateSettings({ visibleLibraries }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
+
+  const visibleLibraries =
+    settingsQuery.data?.profile.visibleLibraries ?? [...LIBRARY_SECTIONS];
+
+  const handleToggleLibrary = (section: LibrarySection, enabled: boolean) => {
+    const next = enabled
+      ? LIBRARY_SECTIONS.filter(
+          (s) => visibleLibraries.includes(s) || s === section,
+        )
+      : visibleLibraries.filter((s) => s !== section);
+    updateVisibleLibraries.mutate(next);
+  };
+
   // Tokens state
   const [tokenLabel, setTokenLabel] = useState("");
   const [tokenScope, setTokenScope] = useState<TokenScope>("read");
@@ -588,7 +616,7 @@ export function SettingsPage() {
                         steamSyncMutation.isPending ? "spin" : undefined
                       }
                     />
-                    {steamSyncMutation.isPending ? "Syncing…" : "Sync now"}
+                    {steamSyncMutation.isPending ? "Syncing…" : "Sync Now"}
                   </Button>
                 </div>
 
@@ -659,7 +687,7 @@ export function SettingsPage() {
                             epicSyncMutation.isPending ? "spin" : undefined
                           }
                         />
-                        {epicSyncMutation.isPending ? "Syncing…" : "Sync now"}
+                        {epicSyncMutation.isPending ? "Syncing…" : "Sync Now"}
                       </Button>
                     ) : (
                       <Button
@@ -807,7 +835,7 @@ export function SettingsPage() {
                   disabled={!tokenLabel.trim() || createTokenMutation.isPending}
                 >
                   <HugeiconsIcon icon={Key01Icon} size={15} />
-                  Create token
+                  Create Token
                 </Button>
               </form>
 
@@ -929,6 +957,62 @@ export function SettingsPage() {
       {/* TAB 3: VISIBILITY */}
       {activeTab === "visibility" ? (
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Sidebar Libraries</CardTitle>
+                <CardDescription>
+                  Choose which media library pages appear in the sidebar
+                </CardDescription>
+              </div>
+              <Badge variant="outline" className="tabular-nums">
+                {visibleLibraries.length} of {LIBRARY_SECTIONS.length} shown
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {LIBRARY_SECTIONS.map((section) => {
+                  const checked = visibleLibraries.includes(section);
+                  return (
+                    <label
+                      key={section}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-[var(--radius)] border px-3.5 py-3 cursor-pointer select-none transition-colors",
+                        checked
+                          ? "border-border bg-background"
+                          : "border-border/60 bg-background/50 opacity-75 hover:opacity-100",
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={cn(
+                            "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
+                            MEDIA_KIND_COLORS[section].badge,
+                          )}
+                        >
+                          <KindIcon kind={section} size={14} />
+                        </span>
+                        <span className="text-sm font-medium text-foreground truncate">
+                          {LIBRARY_SECTION_LABELS[section]}
+                        </span>
+                      </span>
+                      <Checkbox
+                        checked={checked}
+                        disabled={
+                          settingsQuery.isLoading ||
+                          updateVisibleLibraries.isPending
+                        }
+                        onCheckedChange={(next) =>
+                          handleToggleLibrary(section, Boolean(next))
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <div>
@@ -1072,7 +1156,7 @@ export function SettingsPage() {
                   )}
                 >
                   <HugeiconsIcon icon={Upload01Icon} size={15} />
-                  {importing ? "Importing…" : "Choose JSON files"}
+                  {importing ? "Importing…" : "Choose JSON Files"}
                   <input
                     type="file"
                     accept=".json,application/json"
@@ -1187,7 +1271,7 @@ export function SettingsPage() {
                       onClick={() => setTimezone(browserTimezone)}
                       className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
                     >
-                      Use browser ({browserTimezone})
+                      Use Browser ({browserTimezone})
                     </button>
                   ) : null}
                 </div>
@@ -1228,7 +1312,7 @@ export function SettingsPage() {
                   variant="default"
                   disabled={saveProfile.isPending}
                 >
-                  {saveProfile.isPending ? "Saving…" : "Save changes"}
+                  {saveProfile.isPending ? "Saving…" : "Save Changes"}
                 </Button>
               </div>
             </form>
@@ -1370,7 +1454,7 @@ export function SettingsPage() {
                 }
               }}
             >
-              {revokeTokenMutation.isPending ? "Revoking…" : "Revoke token"}
+              {revokeTokenMutation.isPending ? "Revoking…" : "Revoke Token"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

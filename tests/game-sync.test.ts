@@ -362,6 +362,18 @@ test("Epic Games OAuth connect, encrypted storage, token refresh, reconnect flag
   assert.equal(diary.days[0].entries[0].item.title, "Alan Wake 2");
   assert.equal(diary.days[0].entries[0].source, "epic");
 
+  // Verify Games library returns synced game with store lifetime playtime
+  const libraryRes = await app.inject({
+    url: "/api/v1/library/game",
+    headers: { cookie },
+  });
+  assert.equal(libraryRes.statusCode, 200);
+  const library = libraryRes.json();
+  assert.equal(library.items.length, 1);
+  assert.equal(library.items[0].item.title, "Alan Wake 2");
+  assert.equal(library.items[0].totalMinutes, 50);
+  assert.equal(library.items[0].storeLifetimeMinutes, 110);
+
   // 4. Simulate revoked refresh token -> flags needsReconnect without crashing
   forceRefreshFailure = true;
   await assert.rejects(

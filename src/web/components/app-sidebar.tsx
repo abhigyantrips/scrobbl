@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -11,16 +11,27 @@ import {
   Settings02Icon,
 } from "@hugeicons/core-free-icons";
 import {
+  LIBRARY_SECTIONS,
+  type LibrarySection,
+} from "../../shared/types";
+import { useActiveMediaSection } from "@/lib/active-media";
+import {
   fetchNowPlaying,
   fetchSettings,
   fetchSyncStatus,
 } from "@/lib/api";
+import {
+  KIND_TO_SLUG,
+  LIBRARY_SECTION_LABELS,
+  libraryPathForSection,
+} from "@/lib/library-routes";
 import { cn } from "@/lib/utils";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -32,6 +43,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { KindIcon } from "./media-poster";
 import { NowPlayingStrip } from "./now-playing-bar";
 import { ScrobblLogo, ScrobblMark } from "./scrobbl-logo";
 import { SignOutConfirmDialog } from "./sign-out-dialog";
@@ -39,7 +51,6 @@ import { SignOutConfirmDialog } from "./sign-out-dialog";
 const PRIMARY_NAV = [
   { to: "/", label: "Overview", icon: DashboardCircleIcon },
   { to: "/diary", label: "Diary", icon: Notebook01Icon },
-  { to: "/music", label: "Music", icon: MusicNote01Icon },
 ] as const;
 
 type HealthAttention = {
@@ -50,6 +61,7 @@ type HealthAttention = {
 export function AppSidebar() {
   const { isMobile, state, setOpenMobile } = useSidebar();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const activeMedia = useActiveMediaSection();
   const navigate = useNavigate();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
@@ -72,6 +84,10 @@ export function AppSidebar() {
     queryFn: fetchSettings,
     staleTime: 60_000,
   });
+
+  const visibleLibraries = useMemo<LibrarySection[]>(() => {
+    return settingsData?.profile.visibleLibraries ?? [...LIBRARY_SECTIONS];
+  }, [settingsData?.profile.visibleLibraries]);
 
   const healthAttention = useMemo<HealthAttention | null>(() => {
     const errors: string[] = [];
@@ -107,6 +123,18 @@ export function AppSidebar() {
   const go = (to: "/" | "/diary" | "/music" | "/settings") => {
     setOpenMobile(false);
     void navigate({ to });
+  };
+
+  const goLibrary = (section: LibrarySection) => {
+    setOpenMobile(false);
+    if (section === "music") {
+      void navigate({ to: "/music" });
+      return;
+    }
+    void navigate({
+      to: "/library/$kind",
+      params: { kind: KIND_TO_SLUG[section] },
+    });
   };
 
   const settingsActive = pathname.startsWith("/settings");
@@ -156,6 +184,50 @@ export function AppSidebar() {
               })}
             </SidebarMenu>
           </SidebarGroup>
+
+          {visibleLibraries.length > 0 ? (
+            <SidebarGroup className="mt-5">
+              <SidebarGroupLabel>Libraries</SidebarGroupLabel>
+              {isCollapsedDesktop ? (
+                <div
+                  aria-hidden="true"
+                  className="mx-2 mb-2 h-px bg-sidebar-border"
+                />
+              ) : null}
+              <SidebarMenu>
+                {visibleLibraries.map((section) => {
+                  const targetPath = libraryPathForSection(section);
+                  const exactMatch = pathname === targetPath;
+                  const active = exactMatch || activeMedia === section;
+                  const label = LIBRARY_SECTION_LABELS[section];
+                  const accentVar = `var(--accent-${section})`;
+                  return (
+                    <SidebarMenuItem key={section}>
+                      <SidebarMenuButton
+                        tooltip={label}
+                        aria-label={label}
+                        aria-current={exactMatch ? "page" : undefined}
+                        isActive={active}
+                        onClick={() => goLibrary(section)}
+                        style={
+                          active
+                            ? ({ "--nav-accent": accentVar } as CSSProperties)
+                            : undefined
+                        }
+                      >
+                        <KindIcon
+                          kind={section}
+                          size={18}
+                          color={active ? accentVar : undefined}
+                        />
+                        <span>{label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroup>
+          ) : null}
         </SidebarContent>
 
         <SidebarFooter>
@@ -197,7 +269,10 @@ export function AppSidebar() {
                             params: { id: liveGame.itemId },
                           });
                         } else {
-                          void navigate({ to: "/diary", search: { kind: "game" } });
+                          void navigate({
+                            to: "/library/$kind",
+                            params: { kind: "games" },
+                          });
                         }
                       }}
                       className="relative"

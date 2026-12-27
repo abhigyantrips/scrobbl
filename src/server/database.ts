@@ -5,41 +5,46 @@ import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type {
-  ApiTokenSummary,
-  ArtworkStatus,
-  ConsumptionLog,
-  ConsumptionLogWithItem,
-  DailyActivityPoint,
-  DailyMusicPoint,
-  DiaryDayGroup,
-  DiaryResponse,
-  ExportSnapshotResponse,
-  GameLifetimeReference,
-  GameNowPlayingInfo,
-  GameSyncPlatform,
-  IgnoredMediaItemSummary,
-  ItemDetailResponse,
-  ItemSuggestionResponse,
-  LogSource,
-  MediaItem,
-  MediaItemOverrides,
-  MediaItemUpstream,
-  MediaKind,
-  MediaProvider,
-  MusicAnalyticsResponse,
-  MusicListenItem,
-  MusicNowPlayingInfo,
-  MusicSource,
-  NowPlayingResponse,
-  OverviewKpis,
-  OverviewResponse,
-  ProfileSettings,
-  RankedMusicStat,
-  TimeRange,
-  TokenScope,
-  TopGameStat,
-  TrackedGameCandidate,
+import {
+  LIBRARY_SECTIONS,
+  type ApiTokenSummary,
+  type ArtworkStatus,
+  type ConsumptionLog,
+  type ConsumptionLogWithItem,
+  type DailyActivityPoint,
+  type DailyMusicPoint,
+  type DiaryDayGroup,
+  type DiaryResponse,
+  type ExportSnapshotResponse,
+  type GameLifetimeReference,
+  type GameNowPlayingInfo,
+  type GameSyncPlatform,
+  type IgnoredMediaItemSummary,
+  type ItemDetailResponse,
+  type ItemSuggestionResponse,
+  type LibraryItemSummary,
+  type LibraryResponse,
+  type LibrarySection,
+  type LibrarySort,
+  type LogSource,
+  type MediaItem,
+  type MediaItemOverrides,
+  type MediaItemUpstream,
+  type MediaKind,
+  type MediaProvider,
+  type MusicAnalyticsResponse,
+  type MusicListenItem,
+  type MusicNowPlayingInfo,
+  type MusicSource,
+  type NowPlayingResponse,
+  type OverviewKpis,
+  type OverviewResponse,
+  type ProfileSettings,
+  type RankedMusicStat,
+  type TimeRange,
+  type TokenScope,
+  type TopGameStat,
+  type TrackedGameCandidate,
 } from "../shared/types.js";
 import {
   formatDateInTimezone,
@@ -710,23 +715,37 @@ export class ScrobblDatabase {
     return info.changes > 0;
   }
 
-  getProfileSettings(defaultTimezone = "Asia/Kolkata"): ProfileSettings {
+  getProfileSettings(defaultTimezone = "UTC"): ProfileSettings {
     const stored = this.getSetting<Partial<ProfileSettings>>("profile");
+    const rawVisible = Array.isArray(stored?.visibleLibraries)
+      ? stored.visibleLibraries.filter((s): s is LibrarySection =>
+          (LIBRARY_SECTIONS as readonly string[]).includes(s),
+        )
+      : null;
+    const visibleLibraries: LibrarySection[] =
+      rawVisible !== null
+        ? LIBRARY_SECTIONS.filter((s) => rawVisible.includes(s))
+        : [...LIBRARY_SECTIONS];
     return {
-      displayName: stored?.displayName?.trim() || "scrobbl",
+      displayName: stored?.displayName?.trim() || "Scrobbl",
       username: stored?.username?.trim() || "owner",
       bio: stored?.bio ?? "",
       timezone: resolveTimezone(stored?.timezone || defaultTimezone),
       hideIgnoredItems: Boolean(stored?.hideIgnoredItems),
+      visibleLibraries,
     };
   }
 
   updateProfileSettings(
     patch: Partial<ProfileSettings>,
-    defaultTimezone = "Asia/Kolkata",
+    defaultTimezone = "UTC",
     now = Date.now(),
   ): ProfileSettings {
     const current = this.getProfileSettings(defaultTimezone);
+    const nextVisible =
+      patch.visibleLibraries !== undefined
+        ? LIBRARY_SECTIONS.filter((s) => patch.visibleLibraries!.includes(s))
+        : current.visibleLibraries;
     const next: ProfileSettings = {
       displayName: patch.displayName ?? current.displayName,
       username: patch.username ?? current.username,
@@ -738,6 +757,7 @@ export class ScrobblDatabase {
         patch.hideIgnoredItems !== undefined
           ? Boolean(patch.hideIgnoredItems)
           : current.hideIgnoredItems,
+      visibleLibraries: nextVisible,
     };
     this.setSetting("profile", next, now);
     return next;
@@ -2508,6 +2528,315 @@ export class ScrobblDatabase {
       availableTags: tagRows.map((r) => r.tag),
       nextCursor,
       totalCount: countRow.total,
+    };
+  }
+
+  getLibrary(
+    kind: MediaKind,
+    options?: {
+      q?: string;
+      tag?: string;
+      sort?: LibrarySort;
+      excludeIgnored?: boolean;
+    },
+  ): LibraryResponse {
+    const sort: LibrarySort = options?.sort ?? "recent";
+    const excludeIgnored = Boolean(options?.excludeIgnored);
+    const searchLower = options?.q?.trim().toLowerCase() || "";
+    const filterTag = options?.tag?.trim().toLowerCase() || "";
+
+    const rawItems = this.db
+      .select()
+      .from(schema.mediaItems)
+      .where(
+        excludeIgnored
+          ? and(
+              eq(schema.mediaItems.kind, kind),
+              eq(schema.mediaItems.ignored, false),
+            )
+          : eq(schema.mediaItems.kind, kind),
+      )
+      .all();
+
+    const itemsById = new Map<string, MediaItem>();
+    for (const raw of rawItems) {
+      itemsById.set(raw.id, mapMediaItemRow(raw));
+    }
+
+    const rawLogs = this.db
+      .select()
+      .from(schema.consumptionLogs)
+      .where(eq(schema.consumptionLogs.kind, kind))
+      .orderBy(
+        desc(schema.consumptionLogs.loggedDate),
+        desc(schema.consumptionLogs.loggedAt),
+        desc(schema.consumptionLogs.createdAt),
+        desc(schema.consumptionLogs.id),
+      )
+      .all();
+
+    const storeLifetimeByItemId = new Map<string, number>();
+    if (kind === "game") {
+      const syncRows = this.sqlite
+        .prepare(
+          `SELECT item_id AS itemId, SUM(last_playtime_minutes) AS playtimeMinutes
+           FROM game_sync_state
+           WHERE item_id IS NOT NULL
+           GROUP BY item_id`,
+        )
+        .all() as { itemId: string; playtimeMinutes: number }[];
+      for (const row of syncRows) {
+        if (row.playtimeMinutes > 0) {
+          storeLifetimeByItemId.set(row.itemId, row.playtimeMinutes);
+        }
+      }
+    }
+
+    const formatDurationShort = (minutes: number): string => {
+      const safe = Math.max(0, Math.round(minutes));
+      const h = Math.floor(safe / 60);
+      const m = safe % 60;
+      if (h > 0 && m > 0) return `${h}h ${m}m`;
+      if (h > 0) return `${h}h`;
+      return `${m}m`;
+    };
+
+    const formatLogUnitShort = (log: ConsumptionLog): string => {
+      switch (log.kind) {
+        case "movie": {
+          const parts: string[] = [];
+          if (log.progressPercent != null) parts.push(`${log.progressPercent}%`);
+          if (log.durationMinutes != null)
+            parts.push(formatDurationShort(log.durationMinutes));
+          return parts.join(" · ") || "Watched";
+        }
+        case "tv": {
+          const s = `S${String(log.season ?? 1).padStart(2, "0")}`;
+          const start = log.epStart ?? 1;
+          const end = log.epEnd ?? start;
+          const ep =
+            end > start
+              ? `E${String(start).padStart(2, "0")}–E${String(end).padStart(2, "0")}`
+              : `E${String(start).padStart(2, "0")}`;
+          return `${s} ${ep}`;
+        }
+        case "anime": {
+          const start = log.epStart ?? 1;
+          const end = log.epEnd ?? start;
+          return end > start ? `Ep ${start}–${end}` : `Ep ${start}`;
+        }
+        case "game":
+          return log.durationMinutes != null
+            ? formatDurationShort(log.durationMinutes)
+            : "Played";
+        case "book": {
+          if (log.pageStart != null && log.pageEnd != null) {
+            return `p. ${log.pageStart}–${log.pageEnd}`;
+          }
+          if (log.pagesRead != null) return `${log.pagesRead}p`;
+          if (log.progressPercent != null) return `${log.progressPercent}%`;
+          return "Read";
+        }
+      }
+    };
+
+    type Acc = {
+      item: MediaItem;
+      logCount: number;
+      totalMinutes: number;
+      totalEpisodes: number;
+      totalPages: number;
+      ratingSum: number;
+      ratingCount: number;
+      noteCount: number;
+      latestUnit: string | null;
+      lastLoggedAt: number | null;
+      lastLoggedDate: string | null;
+      tags: Set<string>;
+      storeLifetimeMinutes: number | null;
+    };
+
+    const accMap = new Map<string, Acc>();
+    for (const item of itemsById.values()) {
+      accMap.set(item.id, {
+        item,
+        logCount: 0,
+        totalMinutes: 0,
+        totalEpisodes: 0,
+        totalPages: 0,
+        ratingSum: 0,
+        ratingCount: 0,
+        noteCount: 0,
+        latestUnit: null,
+        lastLoggedAt: null,
+        lastLoggedDate: null,
+        tags: new Set<string>(),
+        storeLifetimeMinutes: storeLifetimeByItemId.get(item.id) ?? null,
+      });
+    }
+
+    const allTagSet = new Set<string>();
+    let summaryLogs = 0;
+    let summaryMinutes = 0;
+    let summaryEpisodes = 0;
+    let summaryPages = 0;
+    let summaryNotes = 0;
+    let summaryRatingSum = 0;
+    let summaryRatingCount = 0;
+
+    for (const rawLog of rawLogs) {
+      const acc = accMap.get(rawLog.itemId);
+      if (!acc) continue;
+      const log = mapConsumptionLogRow(rawLog);
+      const item = acc.item;
+
+      acc.logCount += 1;
+      summaryLogs += 1;
+
+      const epCount =
+        log.epStart != null
+          ? Math.max(1, (log.epEnd ?? log.epStart) - log.epStart + 1)
+          : 0;
+      const effectiveMinutes =
+        log.durationMinutes != null
+          ? log.durationMinutes
+          : (log.kind === "tv" || log.kind === "anime") &&
+              epCount > 0 &&
+              item.runtimeMinutes != null
+            ? epCount * item.runtimeMinutes
+            : 0;
+
+      acc.totalMinutes += effectiveMinutes;
+      summaryMinutes += effectiveMinutes;
+      acc.totalEpisodes += epCount;
+      summaryEpisodes += epCount;
+
+      const pages = log.pagesRead ?? 0;
+      acc.totalPages += pages;
+      summaryPages += pages;
+
+      if (log.rating != null) {
+        acc.ratingSum += log.rating;
+        acc.ratingCount += 1;
+        summaryRatingSum += log.rating;
+        summaryRatingCount += 1;
+      }
+
+      if (acc.lastLoggedAt == null) {
+        acc.lastLoggedAt = log.loggedAt;
+        acc.lastLoggedDate = log.loggedDate;
+        acc.latestUnit = formatLogUnitShort(log);
+      }
+
+      for (const t of log.tags) {
+        acc.tags.add(t);
+        allTagSet.add(t);
+      }
+
+      const trimmedNote = log.note?.trim();
+      if (trimmedNote) {
+        acc.noteCount += 1;
+        summaryNotes += 1;
+      }
+    }
+
+    let items: LibraryItemSummary[] = Array.from(accMap.values()).map((acc) => ({
+      item: acc.item,
+      logCount: acc.logCount,
+      totalMinutes: acc.totalMinutes,
+      totalEpisodes: acc.totalEpisodes,
+      totalPages: acc.totalPages,
+      averageRating:
+        acc.ratingCount > 0
+          ? Math.round((acc.ratingSum / acc.ratingCount) * 10) / 10
+          : null,
+      ratingCount: acc.ratingCount,
+      noteCount: acc.noteCount,
+      latestUnit: acc.latestUnit,
+      lastLoggedAt: acc.lastLoggedAt,
+      lastLoggedDate: acc.lastLoggedDate,
+      tags: Array.from(acc.tags).sort(),
+      storeLifetimeMinutes: acc.storeLifetimeMinutes,
+    }));
+
+    if (searchLower) {
+      items = items.filter((entry) => {
+        if (entry.item.title.toLowerCase().includes(searchLower)) return true;
+        if (entry.item.subtitle?.toLowerCase().includes(searchLower)) return true;
+        if (entry.tags.some((t) => t.includes(searchLower))) return true;
+        return false;
+      });
+    }
+
+    if (filterTag) {
+      items = items.filter((entry) => entry.tags.includes(filterTag));
+    }
+
+    const metricWeight = (entry: LibraryItemSummary): number => {
+      switch (kind) {
+        case "game":
+          return Math.max(
+            entry.totalMinutes,
+            entry.storeLifetimeMinutes ?? 0,
+          );
+        case "book":
+          return entry.totalPages;
+        case "tv":
+        case "anime":
+          return entry.totalEpisodes + (entry.item.baselineEpisodes ?? 0);
+        case "movie":
+          return entry.totalMinutes || entry.logCount;
+      }
+    };
+
+    items.sort((a, b) => {
+      switch (sort) {
+        case "time": {
+          const diff = metricWeight(b) - metricWeight(a);
+          if (diff !== 0) return diff;
+          return (b.lastLoggedAt ?? 0) - (a.lastLoggedAt ?? 0);
+        }
+        case "rating": {
+          const ra = a.averageRating ?? -1;
+          const rb = b.averageRating ?? -1;
+          if (rb !== ra) return rb - ra;
+          return (b.lastLoggedAt ?? 0) - (a.lastLoggedAt ?? 0);
+        }
+        case "logs": {
+          if (b.logCount !== a.logCount) return b.logCount - a.logCount;
+          return (b.lastLoggedAt ?? 0) - (a.lastLoggedAt ?? 0);
+        }
+        case "title":
+          return a.item.title.localeCompare(b.item.title, undefined, {
+            sensitivity: "base",
+          });
+        case "recent":
+        default: {
+          const ta = a.lastLoggedAt ?? a.item.updatedAt;
+          const tb = b.lastLoggedAt ?? b.item.updatedAt;
+          if (tb !== ta) return tb - ta;
+          return a.item.title.localeCompare(b.item.title);
+        }
+      }
+    });
+
+    return {
+      kind,
+      summary: {
+        totalItems: accMap.size,
+        totalLogs: summaryLogs,
+        totalMinutes: summaryMinutes,
+        totalEpisodes: summaryEpisodes,
+        totalPages: summaryPages,
+        notesCount: summaryNotes,
+        ratedCount: summaryRatingCount,
+        averageRating:
+          summaryRatingCount > 0
+            ? Math.round((summaryRatingSum / summaryRatingCount) * 10) / 10
+            : null,
+      },
+      availableTags: Array.from(allTagSet).sort(),
+      items,
     };
   }
 

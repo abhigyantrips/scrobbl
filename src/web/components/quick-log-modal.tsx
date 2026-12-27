@@ -25,6 +25,7 @@ import {
   formatLogUnit,
   formatShortDate,
   getLocalDateString,
+  MEDIA_KIND_PROSE_PLURAL,
   MEDIA_KIND_SINGULAR,
 } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
@@ -918,7 +919,7 @@ export function QuickLogModal() {
                   autoFocus
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`Search ${MEDIA_KIND_SINGULAR[kind].toLowerCase()}s…`}
+                  placeholder={`Search ${MEDIA_KIND_PROSE_PLURAL[kind]}…`}
                 />
               </div>
 
@@ -1041,7 +1042,7 @@ export function QuickLogModal() {
                   onClick={handleStartManual}
                 >
                   <HugeiconsIcon icon={Add01Icon} size={15} />
-                  Create manual entry
+                  Create Manual Entry
                 </Button>
               </div>
             </div>
@@ -1237,7 +1238,7 @@ export function QuickLogModal() {
                   >
                     <TabsList>
                       <TabsTrigger value="full">Finished (100%)</TabsTrigger>
-                      <TabsTrigger value="partial">Partial watch</TabsTrigger>
+                      <TabsTrigger value="partial">Partial Watch</TabsTrigger>
                     </TabsList>
                   </Tabs>
 
@@ -1518,8 +1519,8 @@ export function QuickLogModal() {
                     }}
                   >
                     <TabsList>
-                      <TabsTrigger value="range">Page range</TabsTrigger>
-                      <TabsTrigger value="pages">Pages read</TabsTrigger>
+                      <TabsTrigger value="range">Page Range</TabsTrigger>
+                      <TabsTrigger value="pages">Pages Read</TabsTrigger>
                       <TabsTrigger value="percent">%</TabsTrigger>
                     </TabsList>
                   </Tabs>
@@ -1677,8 +1678,8 @@ export function QuickLogModal() {
                   className="text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showExtras
-                    ? "− Hide rating, tags & note"
-                    : "+ Add rating, tags or note (optional)"}
+                    ? "− Hide Rating, Tags & Note"
+                    : "+ Add Rating, Tags or Note (Optional)"}
                 </button>
 
                 {showExtras ? (
@@ -1844,8 +1845,8 @@ export function QuickLogModal() {
               {saveMutation.isPending
                 ? "Saving…"
                 : isEditing
-                  ? "Save changes"
-                  : "Save entry"}
+                  ? "Save Changes"
+                  : "Save Entry"}
             </Button>
           </DialogFooter>
         </form>

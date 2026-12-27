@@ -65,21 +65,21 @@ export function DateRangePicker({
       },
     },
     {
-      label: "Last 7 days",
+      label: "Last 7 Days",
       getRange: () => {
         const now = new Date();
         return { from: subDays(now, 6), to: now };
       },
     },
     {
-      label: "Last 30 days",
+      label: "Last 30 Days",
       getRange: () => {
         const now = new Date();
         return { from: subDays(now, 29), to: now };
       },
     },
     {
-      label: "This month",
+      label: "This Month",
       getRange: () => {
         const now = new Date();
         return { from: startOfMonth(now), to: now };

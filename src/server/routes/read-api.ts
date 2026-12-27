@@ -6,6 +6,8 @@ import type {
 } from "../../shared/types.js";
 import {
   diaryQuerySchema,
+  libraryQuerySchema,
+  mediaKindSchema,
   musicQuerySchema,
   overviewQuerySchema,
 } from "../../shared/validation.js";
@@ -407,6 +409,44 @@ export function registerReadApiRoutes(
                   publicOrigin,
                 ),
               })),
+            })),
+          }
+        : raw;
+      return sendWithEtag(
+        request,
+        reply,
+        JSON.stringify(payload),
+        "application/json; charset=utf-8",
+      );
+    },
+  );
+
+  app.get<{ Params: { kind: string } }>(
+    "/api/v1/library/:kind",
+    { preHandler: guards.requireRead },
+    async (request, reply) => {
+      const parsedKind = mediaKindSchema.safeParse(request.params.kind);
+      if (!parsedKind.success) {
+        return reply.code(400).send({ error: "Invalid media kind" });
+      }
+      const query = libraryQuerySchema.parse(request.query);
+      await ensureReadMetadataBackfilled();
+      const raw = db.getLibrary(parsedKind.data, {
+        q: query.q,
+        tag: query.tag,
+        sort: query.sort,
+        excludeIgnored: shouldExcludeIgnored(request),
+      });
+      const payload = request.headers.authorization
+        ? {
+            ...raw,
+            items: raw.items.map((entry) => ({
+              ...entry,
+              item: resolveItemPosterForRequest(
+                entry.item,
+                request,
+                publicOrigin,
+              ),
             })),
           }
         : raw;

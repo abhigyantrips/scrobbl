@@ -58,7 +58,7 @@ export function SignOutConfirmDialog({
             disabled={logout.isPending}
             onClick={() => logout.mutate()}
           >
-            {logout.isPending ? "Signing out…" : "Sign out"}
+            {logout.isPending ? "Signing Out…" : "Sign Out"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

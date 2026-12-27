@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   GAME_SYNC_PLATFORMS,
+  LIBRARY_SECTIONS,
+  LIBRARY_SORTS,
   MEDIA_KINDS,
   MEDIA_PROVIDERS,
   TIME_RANGES,
@@ -12,6 +14,8 @@ export const loginSchema = z.object({
 });
 
 export const mediaKindSchema = z.enum(MEDIA_KINDS);
+export const librarySectionSchema = z.enum(LIBRARY_SECTIONS);
+export const librarySortSchema = z.enum(LIBRARY_SORTS);
 export const mediaProviderSchema = z.enum(MEDIA_PROVIDERS);
 export const timeRangeSchema = z.enum(TIME_RANGES);
 export const tokenScopeSchema = z.enum(TOKEN_SCOPES);
@@ -176,6 +180,12 @@ export const diaryQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(40),
 });
 
+export const libraryQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  tag: tagSchema.optional(),
+  sort: librarySortSchema.default("recent"),
+});
+
 export const updateSettingsSchema = z.object({
   displayName: z.string().trim().min(1).max(80).optional(),
   username: z
@@ -188,6 +198,11 @@ export const updateSettingsSchema = z.object({
   bio: z.string().trim().max(300).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
   hideIgnoredItems: z.boolean().optional(),
+  visibleLibraries: z
+    .array(librarySectionSchema)
+    .max(LIBRARY_SECTIONS.length)
+    .transform((list) => Array.from(new Set(list)))
+    .optional(),
 });
 
 export const epicConnectSchema = z.object({

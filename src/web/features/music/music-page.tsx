@@ -170,7 +170,7 @@ export function MusicPage() {
                   variant="action"
                   icon={Settings02Icon}
                 >
-                  Set up scrobbling or import history
+                  Set Up Scrobbling or Import History
                 </PageLink>
               }
             />
@@ -403,7 +403,7 @@ export function MusicPage() {
                   >
                     {musicQuery.isFetchingNextPage
                       ? "Loading…"
-                      : "Load more listens"}
+                      : "Load More Listens"}
                   </Button>
                 </div>
               ) : null}
