@@ -2,6 +2,7 @@ import type { SpotifyImportSummary } from "../../shared/types.js";
 import type { ScrobblDatabase } from "../database.js";
 import { formatDateInTimezone } from "../dates.js";
 import { HttpError } from "../log-metrics.js";
+import type { ArtworkResolver } from "../providers/artwork.js";
 
 const MIN_PLAYED_MS = 30_000;
 
@@ -46,9 +47,10 @@ export function importSpotifyHistory(options: {
   db: ScrobblDatabase;
   payload: unknown;
   defaultTimezone: string;
+  artwork?: ArtworkResolver;
   now?: number;
 }): SpotifyImportSummary {
-  const { db, payload, defaultTimezone } = options;
+  const { db, payload, defaultTimezone, artwork } = options;
   const now = options.now ?? Date.now();
   const timezone = db.getProfileSettings(defaultTimezone).timezone;
   const entries = extractRawEntries(payload);
@@ -128,6 +130,24 @@ export function importSpotifyHistory(options: {
     120_000,
     now,
   );
+
+  if (inserted > 0 && artwork) {
+    const newestFirst = [...validListens].sort(
+      (a, b) => b.listenedAt - a.listenedAt,
+    );
+    const seen = new Set<string>();
+    for (const row of newestFirst) {
+      if (seen.size >= 25) break;
+      if (!row.albumName) continue;
+      const key = `${row.artistName.toLowerCase()}::${row.albumName.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      artwork.enqueueLookup({
+        artistName: row.artistName,
+        albumName: row.albumName,
+      });
+    }
+  }
 
   return {
     imported: inserted,

@@ -463,7 +463,7 @@ export function MediaLibraryPage({
                     {entry.item.ignored ? (
                       <span
                         className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-black/70 text-white/90 backdrop-blur-xs"
-                        title="Ignored — hidden from public API"
+                        title="Ignored (Hidden from Public API)"
                       >
                         <HugeiconsIcon icon={ViewOffIcon} size={12} />
                       </span>

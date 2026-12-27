@@ -226,6 +226,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       guards,
       igdb: providers.igdb,
       anilist: providers.anilist,
+      artwork,
       defaultTimezone,
       publicOrigin: options.publicOrigin,
       postersDir,
@@ -235,6 +236,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       db,
       guards,
       providers,
+      artwork,
       defaultTimezone,
     });
 
@@ -299,6 +301,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
     app.addHook("onClose", async () => {
       gameSync.stop();
+      artwork.cancelPending();
       await artwork.whenIdle();
       db.close();
     });

@@ -118,10 +118,11 @@ export function registerListenBrainzRoutes(
           const albumName = meta.release_name?.trim() || null;
           const releaseMbid =
             meta.additional_info?.release_mbid?.trim() || null;
-          const cachedArt =
-            (releaseMbid
-              ? db.getArtworkCache(`mbid:${releaseMbid}`)?.artUrl
-              : null) ?? null;
+          const cachedArt = db.lookupArtworkUrl(
+            meta.artist_name,
+            albumName,
+            releaseMbid,
+          );
 
           db.setMusicNowPlaying({
             trackName: meta.track_name,
@@ -228,7 +229,7 @@ export function registerListenBrainzRoutes(
         if (batch.inserted > 0) {
           const seen = new Set<string>();
           for (const row of rows) {
-            if (seen.size >= 10) break;
+            if (seen.size >= 25) break;
             if (!row.albumName && !row.releaseMbid) continue;
             const key =
               row.releaseMbid ||

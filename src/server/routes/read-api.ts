@@ -3,6 +3,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type {
   ConsumptionLogWithItem,
   MediaItem,
+  MusicListenItem,
+  MusicNowPlayingInfo,
+  RankedMusicStat,
 } from "../../shared/types.js";
 import {
   diaryQuerySchema,
@@ -15,16 +18,22 @@ import type { AuthGuards } from "../auth.js";
 import type { ScrobblDatabase } from "../database.js";
 import { LOCAL_POSTER_URL_PREFIX, readLocalPoster } from "../posters.js";
 import type { AniListProvider } from "../providers/anilist.js";
+import type {
+  ArtworkLookupInput,
+  ArtworkResolver,
+} from "../providers/artwork.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 
 const IGDB_BACKFILL_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
 const ANILIST_BACKFILL_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+const READ_ARTWORK_BACKFILL_LIMIT = 40;
 
 export type ReadApiRoutesOptions = {
   db: ScrobblDatabase;
   guards: AuthGuards;
   igdb?: IgdbProvider;
   anilist?: AniListProvider;
+  artwork?: ArtworkResolver;
   defaultTimezone: string;
   publicOrigin?: string;
   postersDir: string;
@@ -160,10 +169,65 @@ export function registerReadApiRoutes(
     guards,
     igdb,
     anilist,
+    artwork,
     defaultTimezone,
     publicOrigin,
     postersDir,
   } = options;
+
+  const enqueueMissingMusicArtwork = (sources: {
+    nowPlaying?: MusicNowPlayingInfo | null;
+    topAlbums?: RankedMusicStat[];
+    recentListens?: MusicListenItem[];
+  }): void => {
+    if (!artwork) return;
+    const candidates = new Map<string, ArtworkLookupInput>();
+    const addCandidate = (
+      artistName: string | undefined,
+      albumName: string | null | undefined,
+      releaseMbid?: string | null,
+    ) => {
+      if (candidates.size >= READ_ARTWORK_BACKFILL_LIMIT) return;
+      const artist = artistName?.trim();
+      const album = albumName?.trim() || null;
+      const mbid = releaseMbid?.trim() || null;
+      if (!artist || (!album && !mbid)) return;
+      const key = album
+        ? `${artist.toLowerCase()}::${album.toLowerCase()}`
+        : `mbid:${mbid}`;
+      const existing = candidates.get(key);
+      if (!existing) {
+        candidates.set(key, {
+          artistName: artist,
+          albumName: album,
+          releaseMbid: mbid,
+        });
+      } else if (!existing.releaseMbid && mbid) {
+        existing.releaseMbid = mbid;
+      }
+    };
+
+    if (sources.nowPlaying && !sources.nowPlaying.artUrl) {
+      addCandidate(
+        sources.nowPlaying.artistName,
+        sources.nowPlaying.albumName,
+      );
+    }
+    for (const album of sources.topAlbums ?? []) {
+      if (!album.artUrl) {
+        addCandidate(album.artistName, album.name);
+      }
+    }
+    for (const listen of sources.recentListens ?? []) {
+      if (!listen.artUrl) {
+        addCandidate(listen.artistName, listen.albumName, listen.releaseMbid);
+      }
+    }
+
+    for (const input of candidates.values()) {
+      artwork.enqueueLookup(input);
+    }
+  };
 
   const igdbBackfillAttemptedAt = new Map<string, number>();
   let inflightIgdbBackfill: Promise<void> | null = null;
@@ -317,6 +381,7 @@ export function registerReadApiRoutes(
       const raw = db.getNowPlaying(Date.now(), {
         excludeIgnored: shouldExcludeIgnored(request),
       });
+      enqueueMissingMusicArtwork({ nowPlaying: raw.music });
       const payload =
         request.headers.authorization && raw.game?.posterUrl
           ? {
@@ -347,6 +412,11 @@ export function registerReadApiRoutes(
       await ensureReadMetadataBackfilled();
       const raw = db.getOverview(range, defaultTimezone, Date.now(), {
         excludeIgnored: shouldExcludeIgnored(request),
+      });
+      enqueueMissingMusicArtwork({
+        nowPlaying: raw.nowPlaying,
+        topAlbums: raw.musicSnapshot.topAlbums,
+        recentListens: raw.musicSnapshot.recentListens,
       });
       const payload = request.headers.authorization
         ? {
@@ -474,6 +544,11 @@ export function registerReadApiRoutes(
         artist: query.artist,
         album: query.album,
         track: query.track,
+      });
+      enqueueMissingMusicArtwork({
+        nowPlaying: payload.nowPlaying,
+        topAlbums: payload.topAlbums,
+        recentListens: payload.recentListens,
       });
       return sendWithEtag(
         request,

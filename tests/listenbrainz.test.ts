@@ -387,3 +387,231 @@ test("ListenBrainz validate-token, playing_now, single, import, ±120s dedupe, a
   });
   assert.equal(afterRevoke.statusCode, 401);
 });
+
+test("Artwork resolver uses iTunes Search API, rejects wrong albums, skips caching transient errors, backfills on /api/v1/music, and resolves cached playing_now by artist::album", async (t) => {
+  const dir = makeTempDir("scrobbl-art-");
+  let itunesCalls = 0;
+  let transientAttempts = 0;
+
+  const mockFetch: FetchLike = async (input) => {
+    const url = typeof input === "string" ? input : input.toString();
+
+    if (url.startsWith("https://itunes.apple.com/search")) {
+      itunesCalls += 1;
+      const parsed = new URL(url);
+      const term = (parsed.searchParams.get("term") ?? "").toLowerCase();
+
+      if (term.includes("peach pit")) {
+        return jsonResponse({
+          resultCount: 2,
+          results: [
+            {
+              artistName: "Peach Pit",
+              collectionName: "Peach Pit (Audiotree Live) - EP",
+              artworkUrl100:
+                "https://is1-ssl.mzstatic.com/image/thumb/wrong/100x100bb.jpg",
+            },
+            {
+              artistName: "Peach Pit",
+              collectionName: "Being So Normal",
+              artworkUrl100:
+                "https://is1-ssl.mzstatic.com/image/thumb/being-so-normal/100x100bb.jpg",
+            },
+          ],
+        });
+      }
+
+      if (term.includes("transient band")) {
+        transientAttempts += 1;
+        return new Response("Rate limited", { status: 429 });
+      }
+
+      if (term.includes("tame impala")) {
+        return jsonResponse({
+          resultCount: 1,
+          results: [
+            {
+              artistName: "Tame Impala",
+              collectionName: "Currents (Deluxe Edition)",
+              artworkUrl100:
+                "https://is1-ssl.mzstatic.com/image/thumb/currents/100x100bb.jpg",
+            },
+          ],
+        });
+      }
+
+      return jsonResponse({ resultCount: 0, results: [] });
+    }
+
+    if (url.startsWith("https://api.deezer.com/search/album")) {
+      // Simulate geo-blocked Deezer returning HTTP 200 with empty data
+      return jsonResponse({ data: [], total: 0 });
+    }
+
+    return new Response(null, { status: 404 });
+  };
+
+  const dbPath = join(dir, "test.db");
+  const app = await buildApp({
+    databasePath: dbPath,
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    timezone: "Asia/Kolkata",
+    providers: {
+      apiContact: "test@abhi.now",
+      fetchImpl: mockFetch,
+    },
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cookie = await loginAsAdmin(app);
+  const scrobbleTokenRes = await app.inject({
+    method: "POST",
+    url: "/api/tokens",
+    headers: { cookie },
+    payload: { label: "Test Scrobbler", scope: "scrobble" },
+  });
+  const { rawToken: scrobbleRaw } = scrobbleTokenRes.json();
+
+  // 1. iTunes resolves matching album (ignoring unrelated Audiotree Live EP) and upgrades to 600x600
+  const art = await app.artwork.resolveArtwork({
+    artistName: "Peach Pit",
+    albumName: "Being So Normal",
+  });
+  assert.equal(
+    art,
+    "https://is1-ssl.mzstatic.com/image/thumb/being-so-normal/600x600bb.jpg",
+  );
+  assert.equal(itunesCalls, 1);
+
+  // 2. playing_now without release_mbid immediately picks up cached artist::album art
+  const playingNowRes = await app.inject({
+    method: "POST",
+    url: "/apis/listenbrainz/1/submit-listens",
+    headers: { authorization: `Token ${scrobbleRaw}` },
+    payload: {
+      listen_type: "playing_now",
+      payload: [
+        {
+          track_metadata: {
+            artist_name: "Peach Pit",
+            track_name: "Shampoo Bottles",
+            release_name: "Being So Normal",
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(playingNowRes.statusCode, 200);
+  const np = (
+    await app.inject({ url: "/api/v1/now-playing", headers: { cookie } })
+  ).json();
+  assert.equal(
+    np.music.artUrl,
+    "https://is1-ssl.mzstatic.com/image/thumb/being-so-normal/600x600bb.jpg",
+  );
+
+  // 3. Lazy read-time backfill populates art for pre-existing uncached listens on GET /api/v1/music
+  app.scrobblDb.insertMusicListenIfUnique(
+    {
+      listenedAt: Date.now() - 120_000,
+      listenedDate: "2026-12-27",
+      trackName: "Let It Happen",
+      artistName: "Tame Impala",
+      albumName: "Currents",
+      durationMs: 245_000,
+      recordingMbid: null,
+      releaseMbid: null,
+      artistMbid: null,
+      source: "spotify_import",
+    },
+    120_000,
+    Date.now(),
+  );
+
+  const beforeBackfill = (
+    await app.inject({ url: "/api/v1/music?range=all", headers: { cookie } })
+  ).json();
+  assert.equal(beforeBackfill.recentListens[0].artUrl, null);
+
+  // Wait for background backfill triggered by GET /api/v1/music
+  await app.artwork.whenIdle();
+
+  const afterBackfill = (
+    await app.inject({ url: "/api/v1/music?range=all", headers: { cookie } })
+  ).json();
+  assert.equal(
+    afterBackfill.recentListens[0].artUrl,
+    "https://is1-ssl.mzstatic.com/image/thumb/currents/600x600bb.jpg",
+  );
+  assert.equal(
+    afterBackfill.topAlbums[0].artUrl,
+    "https://is1-ssl.mzstatic.com/image/thumb/currents/600x600bb.jpg",
+  );
+
+  // 4. Transient HTTP 429 is NOT persisted as a permanent "miss" in artwork_cache
+  const transientResult = await app.artwork.resolveArtwork({
+    artistName: "Transient Band",
+    albumName: "Rate Limited LP",
+  });
+  assert.equal(transientResult, null);
+  assert.equal(transientAttempts, 1);
+  assert.equal(
+    app.scrobblDb.getArtworkCache("transient band::rate limited lp"),
+    undefined,
+  );
+});
+
+test("Artwork resolver clears legacy stale miss cache once on version upgrade while keeping found entries", async (t) => {
+  const dir = makeTempDir("scrobbl-art-reset-");
+  const dbPath = join(dir, "test.db");
+
+  const app1 = await buildApp({
+    databasePath: dbPath,
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    enableArtworkLookup: false,
+    serveStatic: false,
+  });
+
+  // Simulate legacy DB before artwork_resolver_version = 2
+  app1.scrobblDb.deleteSetting("artwork_resolver_version");
+  app1.scrobblDb.setArtworkCache({
+    cacheKey: "peach pit::being so normal",
+    artUrl: null,
+    status: "miss",
+    fetchedAt: Date.now(),
+  });
+  app1.scrobblDb.setArtworkCache({
+    cacheKey: "radiohead::in rainbows",
+    artUrl: "https://coverartarchive.org/release/mbid/front-250",
+    status: "found",
+    fetchedAt: Date.now(),
+  });
+  await app1.close();
+
+  const app2 = await buildApp({
+    databasePath: dbPath,
+    adminPassword: TEST_PASSWORD,
+    sessionSecret: TEST_SECRET,
+    enableArtworkLookup: false,
+    serveStatic: false,
+  });
+  t.after(async () => {
+    await app2.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  assert.equal(
+    app2.scrobblDb.getArtworkCache("peach pit::being so normal"),
+    undefined,
+  );
+  assert.equal(
+    app2.scrobblDb.getArtworkCache("radiohead::in rainbows")?.status,
+    "found",
+  );
+});

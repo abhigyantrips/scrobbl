@@ -192,14 +192,49 @@ function IgnoredIndicator() {
         render={
           <span
             tabIndex={0}
-            aria-label="Ignored — hidden from public API"
+            aria-label="Ignored (Hidden from Public API)"
             className="inline-flex shrink-0 cursor-default items-center text-muted-foreground transition-colors hover:text-foreground"
           />
         }
       >
         <HugeiconsIcon icon={ViewOffIcon} size={14} />
       </TooltipTrigger>
-      <TooltipContent>Ignored — hidden from public API</TooltipContent>
+      <TooltipContent>Ignored (Hidden from Public API)</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function EntryClockTime({
+  loggedAt,
+  className,
+}: {
+  loggedAt: number;
+  className?: string;
+}) {
+  if (!isDateOnlyTimestamp(loggedAt)) {
+    return (
+      <span className={cn("font-mono tabular-nums", className)}>
+        {formatClockTime(loggedAt)}
+      </span>
+    );
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            aria-label="As this entry was added later, it doesn't have a set time."
+            className={cn("cursor-default font-mono tabular-nums", className)}
+          />
+        }
+      >
+        --:--
+      </TooltipTrigger>
+      <TooltipContent>
+        As this entry was added later, it doesn&apos;t have a set time.
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -312,11 +347,10 @@ export function DiaryLedger({
                               <RatingBadge rating={entry.rating} />
                             ) : null}
 
-                            {!isDateOnlyTimestamp(entry.loggedAt) ? (
-                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70 tabular-nums">
-                                {formatClockTime(entry.loggedAt)}
-                              </span>
-                            ) : null}
+                            <EntryClockTime
+                              loggedAt={entry.loggedAt}
+                              className="shrink-0 text-[11px] text-muted-foreground/70"
+                            />
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
@@ -478,11 +512,10 @@ export function DiaryLedger({
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
-                                  {!isDateOnlyTimestamp(entry.loggedAt) ? (
-                                    <span className="font-mono text-[11.5px] text-muted-foreground/85 tabular-nums">
-                                      {formatClockTime(entry.loggedAt)}
-                                    </span>
-                                  ) : null}
+                                  <EntryClockTime
+                                    loggedAt={entry.loggedAt}
+                                    className="text-[11.5px] text-muted-foreground/85"
+                                  />
 
                                   {hasActions ? (
                                     <EntryActions

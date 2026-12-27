@@ -10,12 +10,14 @@ import type { ScrobblDatabase } from "../database.js";
 import { formatDateInTimezone, isValidTimezone } from "../dates.js";
 import { importSpotifyHistory } from "../importers/spotify.js";
 import { HttpError } from "../log-metrics.js";
+import type { ArtworkResolver } from "../providers/artwork.js";
 import type { MetadataProviders } from "../providers/index.js";
 
 export type AdminRoutesOptions = {
   db: ScrobblDatabase;
   guards: AuthGuards;
   providers: MetadataProviders;
+  artwork?: ArtworkResolver;
   defaultTimezone: string;
 };
 
@@ -23,7 +25,7 @@ export function registerAdminRoutes(
   app: FastifyInstance,
   options: AdminRoutesOptions,
 ): void {
-  const { db, guards, providers, defaultTimezone } = options;
+  const { db, guards, providers, artwork, defaultTimezone } = options;
 
   app.get(
     "/api/export",
@@ -120,6 +122,7 @@ export function registerAdminRoutes(
         db,
         payload: request.body,
         defaultTimezone,
+        artwork,
       }),
   );
 }

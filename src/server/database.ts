@@ -1927,7 +1927,7 @@ export class ScrobblDatabase {
     return { music, game };
   }
 
-  private lookupArtworkUrl(
+  lookupArtworkUrl(
     artistName: string,
     albumName: string | null,
     releaseMbid: string | null,
@@ -3401,6 +3401,14 @@ export class ScrobblDatabase {
         },
       })
       .run();
+  }
+
+  clearArtworkMissCache(): number {
+    const result = this.db
+      .delete(schema.artworkCache)
+      .where(eq(schema.artworkCache.status, "miss"))
+      .run();
+    return result.changes;
   }
 
   getListenBrainzListens(options: {

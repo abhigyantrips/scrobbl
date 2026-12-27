@@ -264,18 +264,22 @@ export function formatClockTime(timestampMs: number): string {
 }
 
 /**
- * Date-only backdated logs are stored at local 23:59:59.999 so they sort at the
- * end of their day without inventing a noon timestamp. Omit the clock time for
- * these synthetic timestamps in the ledger UI.
+ * Date-only backdated logs are stored at local 23:59:59.999 (or legacy
+ * 12:00:00.000) rather than an exact logged timestamp.
  */
 export function isDateOnlyTimestamp(timestampMs: number): boolean {
   const dt = new Date(timestampMs);
-  return (
+  const isEndOfDay =
     dt.getHours() === 23 &&
     dt.getMinutes() === 59 &&
     dt.getSeconds() === 59 &&
-    dt.getMilliseconds() === 999
-  );
+    dt.getMilliseconds() === 999;
+  const isLegacyNoon =
+    dt.getHours() === 12 &&
+    dt.getMinutes() === 0 &&
+    dt.getSeconds() === 0 &&
+    dt.getMilliseconds() === 0;
+  return isEndOfDay || isLegacyNoon;
 }
 
 export function formatRelativeTime(timestampMs: number | null): string {
