@@ -69,7 +69,7 @@ function FieldLabel({
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">{label}</span>
         {isCustom ? (
-          <span className="rounded-md bg-secondary px-2 py-0.5 text-sm font-medium text-secondary-foreground leading-none">
+          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground leading-none">
             Custom
           </span>
         ) : null}
@@ -291,20 +291,28 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
       patch.year = parsedYear;
     }
 
-    if (parsedRuntime === upstream.runtimeMinutes) {
-      if (item.overrides && "runtimeMinutes" in item.overrides) {
-        resetFields.push("runtimeMinutes");
+    if (
+      item.kind === "movie" ||
+      item.kind === "tv" ||
+      item.kind === "anime"
+    ) {
+      if (parsedRuntime === upstream.runtimeMinutes) {
+        if (item.overrides && "runtimeMinutes" in item.overrides) {
+          resetFields.push("runtimeMinutes");
+        }
+      } else {
+        patch.runtimeMinutes = parsedRuntime;
       }
-    } else {
-      patch.runtimeMinutes = parsedRuntime;
     }
 
-    if (parsedPages === upstream.pageCount) {
-      if (item.overrides && "pageCount" in item.overrides) {
-        resetFields.push("pageCount");
+    if (item.kind === "book") {
+      if (parsedPages === upstream.pageCount) {
+        if (item.overrides && "pageCount" in item.overrides) {
+          resetFields.push("pageCount");
+        }
+      } else {
+        patch.pageCount = parsedPages;
       }
-    } else {
-      patch.pageCount = parsedPages;
     }
 
     if (item.kind === "anime" || item.kind === "tv") {
@@ -676,7 +684,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
       <Dialog open={editItemOpen} onOpenChange={setEditItemOpen}>
         <DialogContent
           title="Edit Title Metadata"
-          description="Overrides are preserved across upstream syncs and apply everywhere on scrobbl."
+          description="Overrides are preserved across upstream syncs and apply everywhere on Scrobbl."
         >
           <form onSubmit={handleSaveMetadata} className="space-y-5">
             {/* Cover Override Section */}
@@ -831,70 +839,86 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <FieldLabel
-                  label={
-                    item.kind === "anime" || item.kind === "tv"
-                      ? "Episode runtime (minutes)"
-                      : "Runtime (minutes)"
-                  }
-                  isCustom={isRuntimeCustom}
-                  onReset={() =>
-                    setEditRuntime(
-                      upstream.runtimeMinutes != null
-                        ? String(upstream.runtimeMinutes)
-                        : "",
-                    )
-                  }
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  value={editRuntime}
-                  onChange={(e) => setEditRuntime(e.target.value)}
-                />
+            {item.kind === "movie" ||
+            item.kind === "tv" ||
+            item.kind === "anime" ||
+            item.kind === "book" ? (
+              <div
+                className={
+                  item.kind === "tv" || item.kind === "anime"
+                    ? "grid grid-cols-1 sm:grid-cols-2 gap-3"
+                    : undefined
+                }
+              >
+                {item.kind === "movie" ||
+                item.kind === "tv" ||
+                item.kind === "anime" ? (
+                  <div>
+                    <FieldLabel
+                      label={
+                        item.kind === "anime" || item.kind === "tv"
+                          ? "Episode runtime (minutes)"
+                          : "Runtime (minutes)"
+                      }
+                      isCustom={isRuntimeCustom}
+                      onReset={() =>
+                        setEditRuntime(
+                          upstream.runtimeMinutes != null
+                            ? String(upstream.runtimeMinutes)
+                            : "",
+                        )
+                      }
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      value={editRuntime}
+                      onChange={(e) => setEditRuntime(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+                {item.kind === "anime" || item.kind === "tv" ? (
+                  <div>
+                    <FieldLabel
+                      label="Baseline episodes"
+                      isCustom={
+                        editBaselineEpisodes.trim() !== "" ||
+                        item.baselineSeason != null
+                      }
+                      onReset={() => setEditBaselineEpisodes("")}
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      value={editBaselineEpisodes}
+                      onChange={(e) => setEditBaselineEpisodes(e.target.value)}
+                      placeholder="None"
+                    />
+                  </div>
+                ) : null}
+                {item.kind === "book" ? (
+                  <div>
+                    <FieldLabel
+                      label="Page count"
+                      isCustom={isPagesCustom}
+                      onReset={() =>
+                        setEditPages(
+                          upstream.pageCount != null
+                            ? String(upstream.pageCount)
+                            : "",
+                        )
+                      }
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      value={editPages}
+                      onChange={(e) => setEditPages(e.target.value)}
+                    />
+                  </div>
+                ) : null}
               </div>
-              {item.kind === "anime" || item.kind === "tv" ? (
-                <div>
-                  <FieldLabel
-                    label="Baseline episodes"
-                    isCustom={
-                      editBaselineEpisodes.trim() !== "" ||
-                      item.baselineSeason != null
-                    }
-                    onReset={() => setEditBaselineEpisodes("")}
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    value={editBaselineEpisodes}
-                    onChange={(e) => setEditBaselineEpisodes(e.target.value)}
-                    placeholder="None"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <FieldLabel
-                    label="Page count"
-                    isCustom={isPagesCustom}
-                    onReset={() =>
-                      setEditPages(
-                        upstream.pageCount != null
-                          ? String(upstream.pageCount)
-                          : "",
-                      )
-                    }
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    value={editPages}
-                    onChange={(e) => setEditPages(e.target.value)}
-                  />
-                </div>
-              )}
-            </div>
+            ) : null}
 
             {editError ? (
               <p className="text-sm text-destructive" role="alert">

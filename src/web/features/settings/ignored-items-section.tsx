@@ -32,7 +32,6 @@ import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
-import { PageLink } from "@/components/page-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +43,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-export function IgnoredItemsPage() {
+export function IgnoredItemsSection() {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<MediaKind>("game");
   const [searchText, setSearchText] = useState("");
@@ -205,21 +204,7 @@ export function IgnoredItemsPage() {
   const totalTrackedGames = ignoredQuery.data?.trackedGames.length ?? 0;
 
   return (
-    <main className="page-shell space-y-6">
-      <PageLink to="/settings" variant="back">
-        Back to Settings
-      </PageLink>
-
-      <div className="page-heading">
-        <div>
-          <h1>Ignored Items</h1>
-          <p>
-            Sessions for ignored items are still logged automatically and
-            manually, but hidden from the public Read API and feeds.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-6">
       {actionError ? (
         <div className="error-banner" role="alert">
           {actionError}
@@ -232,7 +217,7 @@ export function IgnoredItemsPage() {
           <div>
             <CardTitle>Add Item to Ignore</CardTitle>
             <CardDescription>
-              Search your library or metadata providers to ignore items before
+              Search your library or metadata providers to ignore titles before
               auto-tracking picks them up
             </CardDescription>
           </div>
@@ -536,6 +521,6 @@ export function IgnoredItemsPage() {
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }

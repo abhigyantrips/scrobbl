@@ -48,15 +48,15 @@
 Eliminate every "personal side-project" tell and half-baked detail across existing screens.
 
 ### Tasks — Phase 2
-- [ ] Remove hardcoded personal references from Settings (`abhi.now`, `consume.abhi.now`, `Asia/Kolkata` fallback/placeholder). Default timezone suggestion to browser timezone and generalize API/token placeholders and snippet titles.
-- [ ] Respect user/browser locale (or configurable date/time format) instead of hardcoding `en-GB` everywhere.
-- [ ] Standardize app name casing to **`Scrobbl`** across `<title>`, manifest, login, dialogs, and copy.
-- [ ] Tighten visual/typographic identity: replace cursive handwritten wordmark with a clean geometric/grotesk mark (or cohesive wordmark), and reduce competing font personalities (align `h1` + UI + mono cleanly).
-- [ ] Replace Overview's personal-bio `<h1>{displayName}</h1>` header with a proper workspace heading (`Overview` + active window summary).
-- [ ] Fix Edit Metadata modal showing `"Page count"` for Movies and Games (only show `Page count` for Books, and `Runtime` only where applicable).
-- [ ] Swap the Login button's external-link arrow (`↗`) for a standard forward arrow (`→`) or clean label.
-- [ ] Replace the oversized 72px `DesertIcon` empty state with compact, contextual empty states (appropriate icon per section, tighter padding inside small cards).
-- [ ] Tighten secondary typography scale (`text-xs` for badges, timestamps, and metadata captions so primary titles and metrics pop).
+- [x] Remove hardcoded personal references from Settings (`abhi.now`, `consume.abhi.now`, `Asia/Kolkata` fallback/placeholder). Default timezone suggestion to browser timezone and generalize API/token placeholders and snippet titles.
+- [x] Respect user/browser locale instead of hardcoding `en-GB` everywhere.
+- [x] Standardize app name casing to **`Scrobbl`** across `<title>`, manifest, login, dialogs, and copy.
+- [x] Tighten visual/typographic identity: keep the cursive `Scrobbl.` logo as the brand mark, and align page headings (`h1`) to crisp `Inter` so the logo stands out cleanly without competing serif headers.
+- [x] Replace Overview's personal-bio `<h1>{displayName}</h1>` header with a proper workspace heading (`Overview` + active window summary).
+- [x] Fix Edit Metadata modal showing `"Page count"` for Movies and Games (only show `Page count` for Books, and `Runtime` only where applicable).
+- [x] Remove the external-link arrow (`↗`) from the Login button.
+- [x] Tighten secondary typography scale (`text-xs` for badges and metadata chips so primary titles and metrics pop).
+- [ ] *(Deferred by choice)* Keep the desert empty state icon for now; revisit contextual empty states later if desired.
 
 ---
 
@@ -72,12 +72,12 @@ Break the 1,100-line single-scroll Settings page into a structured two-column Se
 5. **Data & System** — Spotify Extended Streaming History import, Full JSON backup export, and an **Instance Info** card (version, tracked item/log/scrobble counts, background scheduler status).
 
 ### Tasks — Phase 3
-- [ ] Split Settings into the 5 sectioned views with sub-navigation (`/settings`, `/settings/integrations`, `/settings/api`, `/settings/visibility`, `/settings/data` or tab-backed routes).
-- [ ] Fold `/settings/ignored` into **Visibility & Rules** (keep redirect from old route if needed).
-- [ ] Move Epic Games connection instructions & code paste flow into a clean guided 2-step modal.
-- [ ] Rewrite raw sync feedback (`baselined`, `coalesced`) into plain-English summaries (e.g. `"Synced · 2 new sessions (+1h 15m)"`).
-- [ ] Add actionable setup hints on Metadata Provider cards when keys are missing.
-- [ ] Add an **Instance Info** summary card in **Data & System** (app version, DB counts, scheduler status).
+- [x] Split Settings into the 5 sectioned views with horizontal top tabs (`?tab=integrations|api|visibility|data|general`).
+- [x] Fold `/settings/ignored` into **Visibility** (with automatic redirect from `/settings/ignored` to `/settings?tab=visibility`).
+- [x] Move Epic Games connection instructions & code paste flow into a clean guided 2-step modal.
+- [x] Rewrite raw sync feedback (`baselined`, `coalesced`) into plain-English summaries (e.g. `"Synced · 2 new sessions, +1h 15m"`).
+- [x] Add actionable setup hints on Metadata Provider cards when keys are missing.
+- [x] Add an **Instance Status** summary card in **Data & System** (app version, DB counts, scheduler status).
 
 ---
 

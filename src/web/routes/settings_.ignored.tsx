@@ -1,6 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { IgnoredItemsPage } from "@/features/settings/ignored-items-page";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings_/ignored")({
-  component: IgnoredItemsPage,
+  beforeLoad: () => {
+    throw redirect({
+      to: "/settings",
+      search: { tab: "visibility" },
+      replace: true,
+    });
+  },
 });

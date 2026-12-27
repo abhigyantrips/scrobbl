@@ -207,6 +207,14 @@ export type ProviderHealthEntry = {
   note?: string;
 };
 
+export type InstanceInfo = {
+  version: string;
+  mediaItemsCount: number;
+  consumptionLogsCount: number;
+  musicListensCount: number;
+  activeTokensCount: number;
+};
+
 export type MusicNowPlayingInfo = {
   trackName: string;
   artistName: string;

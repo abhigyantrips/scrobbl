@@ -8,6 +8,7 @@ import type {
   GameSyncPlatform,
   GameSyncStatusResponse,
   IgnoredItemsResponse,
+  InstanceInfo,
   ItemDetailResponse,
   ItemSuggestionResponse,
   MediaItem,
@@ -285,6 +286,7 @@ export function fetchSettings(): Promise<{
   profile: ProfileSettings;
   providers: ProviderHealthEntry[];
   ignoredCount: number;
+  instance: InstanceInfo;
 }> {
   return apiFetch("/api/settings");
 }

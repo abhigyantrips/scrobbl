@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import pkg from "../../../package.json" with { type: "json" };
 import type { CreateTokenResponse } from "../../shared/types.js";
 import {
   createTokenSchema,
@@ -48,6 +49,10 @@ export function registerAdminRoutes(
       profile: db.getProfileSettings(defaultTimezone),
       providers: providers.getHealth(),
       ignoredCount: db.countIgnoredMediaItems(),
+      instance: {
+        version: pkg.version,
+        ...db.getInstanceCounts(),
+      },
     }),
   );
 

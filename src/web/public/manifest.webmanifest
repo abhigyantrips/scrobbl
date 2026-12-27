@@ -1,6 +1,6 @@
 {
-  "name": "scrobbl",
-  "short_name": "scrobbl",
+  "name": "Scrobbl",
+  "short_name": "Scrobbl",
   "description": "Personal media consumption diary and ListenBrainz scrobble hub.",
   "id": "/",
   "start_url": "/",

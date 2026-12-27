@@ -166,6 +166,7 @@ export function MusicPage() {
               action={
                 <PageLink
                   to="/settings"
+                  search={{ tab: "api" }}
                   variant="action"
                   icon={Settings02Icon}
                 >

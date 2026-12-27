@@ -1118,6 +1118,29 @@ export class ScrobblDatabase {
     return row.count;
   }
 
+  getInstanceCounts(): {
+    mediaItemsCount: number;
+    consumptionLogsCount: number;
+    musicListensCount: number;
+    activeTokensCount: number;
+  } {
+    const row = this.sqlite
+      .prepare(
+        `SELECT
+          (SELECT COUNT(*) FROM media_items) AS mediaItemsCount,
+          (SELECT COUNT(*) FROM consumption_logs) AS consumptionLogsCount,
+          (SELECT COUNT(*) FROM music_listens) AS musicListensCount,
+          (SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL) AS activeTokensCount`,
+      )
+      .get() as {
+      mediaItemsCount: number;
+      consumptionLogsCount: number;
+      musicListensCount: number;
+      activeTokensCount: number;
+    };
+    return row;
+  }
+
   listIgnoredMediaItems(): IgnoredMediaItemSummary[] {
     const rows = this.sqlite
       .prepare(

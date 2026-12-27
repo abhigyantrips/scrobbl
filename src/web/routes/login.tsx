@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowUpRight01Icon,
   Moon02Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
@@ -44,7 +43,7 @@ function LoginPage() {
         <div className="flex items-center justify-between gap-4">
           <div className="text-foreground">
             <ScrobblLogo className="h-10 w-auto" />
-            <span className="sr-only">Scrobbl.</span>
+            <span className="sr-only">Scrobbl</span>
           </div>
           <Button
             variant="outline"
@@ -93,10 +92,9 @@ function LoginPage() {
             type="submit"
             variant="default"
             disabled={login.isPending}
-            className="w-full justify-between px-4"
+            className="w-full"
           >
-            <span>{login.isPending ? "Signing in…" : "Continue"}</span>
-            <HugeiconsIcon icon={ArrowUpRight01Icon} size={16} />
+            {login.isPending ? "Signing in…" : "Continue"}
           </Button>
         </form>
       </Card>

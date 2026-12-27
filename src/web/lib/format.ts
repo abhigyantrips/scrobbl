@@ -13,6 +13,14 @@ export const TIME_RANGE_LABELS: Record<TimeRange, string> = {
   all: "ALL",
 };
 
+export const TIME_RANGE_DESCRIPTIONS: Record<TimeRange, string> = {
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  "90d": "Last 90 days",
+  "1y": "Last 12 months",
+  all: "All time",
+};
+
 export const MEDIA_KIND_LABELS: Record<MediaKind, string> = {
   movie: "Movies",
   tv: "TV",
@@ -170,7 +178,7 @@ export function formatDiaryDayHeading(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
   const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(undefined, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -184,7 +192,7 @@ export function formatLedgerDayHeading(dateStr: string): string {
   if (!y || !m || !d) return dateStr;
   const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   const currentYear = new Date().getFullYear();
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(undefined, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -197,7 +205,7 @@ export function formatShortDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
   const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(undefined, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -208,12 +216,12 @@ export function formatShortDateWithWeekday(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
   const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  const dayMonth = new Intl.DateTimeFormat("en-GB", {
+  const dayMonth = new Intl.DateTimeFormat(undefined, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
   }).format(date);
-  const weekday = new Intl.DateTimeFormat("en-GB", {
+  const weekday = new Intl.DateTimeFormat(undefined, {
     weekday: "short",
     timeZone: "UTC",
   }).format(date);
@@ -221,10 +229,9 @@ export function formatShortDateWithWeekday(dateStr: string): string {
 }
 
 export function formatClockTime(timestampMs: number): string {
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
   }).format(new Date(timestampMs));
 }
 
@@ -238,7 +245,7 @@ export function formatRelativeTime(timestampMs: number | null): string {
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDays = Math.floor(diffHr / 24);
   if (diffDays < 30) return `${diffDays}d ago`;
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(undefined, {
     day: "numeric",
     month: "short",
     year: "numeric",

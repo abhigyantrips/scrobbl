@@ -24,6 +24,7 @@ import {
   formatShortDate,
   formatShortDateWithWeekday,
   MEDIA_KIND_COLORS,
+  TIME_RANGE_DESCRIPTIONS,
 } from "@/lib/format";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
@@ -214,15 +215,34 @@ export function OverviewPage() {
     },
   ];
 
+  const totalLoggedMinutes =
+    data.kpis.movies.totalMinutes +
+    data.kpis.tv.totalMinutes +
+    data.kpis.anime.totalMinutes +
+    data.kpis.games.totalMinutes +
+    data.kpis.music.estimatedMinutes;
+
+  const totalLogEntries =
+    data.kpis.movies.count +
+    data.kpis.tv.logCount +
+    data.kpis.anime.logCount +
+    data.kpis.games.sessions +
+    data.kpis.books.logCount;
+
+  const overviewSubtitle =
+    totalLoggedMinutes > 0
+      ? `${TIME_RANGE_DESCRIPTIONS[range]} · ${formatHoursCompact(totalLoggedMinutes)} tracked`
+      : totalLogEntries > 0
+        ? `${TIME_RANGE_DESCRIPTIONS[range]} · ${totalLogEntries} ${totalLogEntries === 1 ? "entry" : "entries"}`
+        : `${TIME_RANGE_DESCRIPTIONS[range]} · No activity recorded yet`;
+
   return (
     <main className="page-shell space-y-4 sm:space-y-6">
       {/* Header + Range switcher */}
       <section className="page-heading">
         <div>
-          <h1>{data.profile.displayName}</h1>
-          <p>
-            {data.profile.bio || "Personal consumption diary & listening hub"}
-          </p>
+          <h1>Overview</h1>
+          <p className="tabular-nums">{overviewSubtitle}</p>
         </div>
         <RangeSwitcher
           value={range}
@@ -470,6 +490,7 @@ export function OverviewPage() {
                 action={
                   <PageLink
                     to="/settings"
+                    search={{ tab: "api" }}
                     variant="action"
                     icon={Settings02Icon}
                   >

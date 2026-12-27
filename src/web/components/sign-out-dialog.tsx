@@ -36,7 +36,7 @@ export function SignOutConfirmDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Sign out of scrobbl?</AlertDialogTitle>
+          <AlertDialogTitle>Sign out of Scrobbl?</AlertDialogTitle>
           <AlertDialogDescription>
             You&apos;ll need your admin password to sign back in on this
             browser.
