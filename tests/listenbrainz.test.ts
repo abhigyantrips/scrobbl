@@ -330,6 +330,49 @@ test("ListenBrainz validate-token, playing_now, single, import, ±120s dedupe, a
   assert.equal(musicPage2.json().recentListens.length, 1);
   assert.equal(musicPage2.json().nextCursor, null);
 
+  // 6b. Filtering recentListens by artist, album, track, and free-text query
+  const byArtist = (
+    await app.inject({
+      url: "/api/v1/music?range=all&artist=Radiohead",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(byArtist.recentListens.length, 2);
+  assert.ok(
+    byArtist.recentListens.every(
+      (l: { artistName: string }) => l.artistName === "Radiohead",
+    ),
+  );
+  // Window-level totals remain unfiltered so summary & top lists stay intact
+  assert.equal(byArtist.totalListens, 3);
+
+  const byAlbum = (
+    await app.inject({
+      url: "/api/v1/music?range=all&album=Random%20Access%20Memories",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(byAlbum.recentListens.length, 1);
+  assert.equal(byAlbum.recentListens[0].trackName, "Instant Crush");
+
+  const byTrack = (
+    await app.inject({
+      url: "/api/v1/music?range=all&track=Reckoner",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(byTrack.recentListens.length, 1);
+  assert.equal(byTrack.recentListens[0].trackName, "Reckoner");
+
+  const byQuery = (
+    await app.inject({
+      url: "/api/v1/music?range=all&q=fishes",
+      headers: { authorization: `Bearer ${readRaw}` },
+    })
+  ).json();
+  assert.equal(byQuery.recentListens.length, 1);
+  assert.equal(byQuery.recentListens[0].trackName, "Weird Fishes/Arpeggi");
+
   // 7. Revoking scrobble token immediately blocks validate-token & submit-listens
   const revoke = await app.inject({
     method: "DELETE",

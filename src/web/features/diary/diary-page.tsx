@@ -34,6 +34,7 @@ import {
 } from "@/components/date-range-picker";
 import { DiaryLedger } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
+import { DiaryListSkeleton } from "@/components/page-skeletons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -337,7 +338,7 @@ export function DiaryPage() {
 
       {/* Chronological Feed */}
       {diaryQuery.isLoading ? (
-        <div className="loading-state">Loading diary…</div>
+        <DiaryListSkeleton />
       ) : mergedDays.length === 0 ? (
         <Card>
           <Empty

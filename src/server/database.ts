@@ -3432,8 +3432,15 @@ export class ScrobblDatabase {
 
   getMusicAnalytics(
     range: TimeRange,
-    defaultTimezone = "Asia/Kolkata",
-    options: { cursor?: string; limit: number } = { limit: 50 },
+    defaultTimezone = "UTC",
+    options: {
+      cursor?: string;
+      limit: number;
+      q?: string;
+      artist?: string;
+      album?: string;
+      track?: string;
+    } = { limit: 50 },
     now = Date.now(),
   ): MusicAnalyticsResponse {
     const profile = this.getProfileSettings(defaultTimezone);
@@ -3554,6 +3561,25 @@ export class ScrobblDatabase {
     if (startDate) {
       pageConditions.push("listened_date >= ?");
       pageParams.push(startDate);
+    }
+    if (options.artist?.trim()) {
+      pageConditions.push("LOWER(artist_name) = LOWER(?)");
+      pageParams.push(options.artist.trim());
+    }
+    if (options.album?.trim()) {
+      pageConditions.push("LOWER(COALESCE(album_name, '')) = LOWER(?)");
+      pageParams.push(options.album.trim());
+    }
+    if (options.track?.trim()) {
+      pageConditions.push("LOWER(track_name) = LOWER(?)");
+      pageParams.push(options.track.trim());
+    }
+    if (options.q?.trim()) {
+      const pattern = `%${options.q.trim().toLowerCase()}%`;
+      pageConditions.push(
+        "(LOWER(track_name) LIKE ? OR LOWER(artist_name) LIKE ? OR LOWER(COALESCE(album_name, '')) LIKE ?)",
+      );
+      pageParams.push(pattern, pattern, pattern);
     }
     if (options.cursor) {
       const decoded = decodeMusicCursor(options.cursor);

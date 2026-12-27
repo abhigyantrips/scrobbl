@@ -101,10 +101,10 @@ Give every media type its own explorable library + journaled notes view, let use
 Bring every remaining interaction up to the same standard.
 
 ### Tasks — Phase 5
-- [ ] Align Music's `Recent Listens` day list with `DiaryLedger`'s compact visual rhythm.
-- [ ] Add search/filtering to Music and make Top Artists / Top Albums / Top Tracks clickable to filter listens (plus consistent rank numbers & subtle proportion bars across all three cards).
+- [x] Align Music's `Recent Listens` day list with `DiaryLedger`'s compact visual rhythm.
+- [x] Add search/filtering to Music and make Top Artists / Top Albums / Top Tracks clickable to filter listens (plus consistent rank numbers & subtle proportion bars across all three cards).
 - [ ] Separate `⌘K` from `n`: keep `n` for direct Quick Log, and build a lightweight `⌘K` Command / Jump Palette (search Library titles, navigate views, trigger Quick Log or manual sync).
-- [ ] Replace Quick Log's raw `<input type="date">` with the custom Calendar popover component.
-- [ ] Support `0.5` rating steps in the Quick Log UI (or align validation and UI cleanly).
-- [ ] Replace plain `"Loading…"` strings across routes with layout-matched Skeleton states.
+- [x] Replace Quick Log's raw `<input type="date">` with the custom Calendar popover component.
+- [x] Support `0.5` rating steps in the Quick Log UI (or align validation and UI cleanly).
+- [x] Replace plain `"Loading…"` strings across routes with layout-matched Skeleton states.
 - [ ] Add a global toast notification stack for saves, syncs, imports, token actions, and errors instead of static inline `<p>` feedback.

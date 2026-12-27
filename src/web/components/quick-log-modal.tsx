@@ -31,6 +31,7 @@ import {
 import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
+import { DatePicker } from "./date-picker";
 import { KindIcon, MediaPoster } from "./media-poster";
 import { SelectField } from "./select-field";
 import { Badge } from "./ui/badge";
@@ -1637,18 +1638,18 @@ export function QuickLogModal() {
 
               {/* Step 4: Date */}
               <div className="flex flex-wrap items-end gap-2.5">
-                <div className="flex-1 min-w-40 space-y-1.5">
+                <div className="flex-1 min-w-44 space-y-1.5">
                   <label className="block text-sm text-muted-foreground">
                     Date
                   </label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={loggedDate}
-                    onChange={(e) => setLoggedDate(e.target.value)}
-                    required
+                    onChange={setLoggedDate}
+                    ariaLabel="Log Date"
                   />
                 </div>
                 <Button
+                  type="button"
                   variant={
                     loggedDate === getLocalDateString(0)
                       ? "default"
@@ -1659,6 +1660,7 @@ export function QuickLogModal() {
                   Today
                 </Button>
                 <Button
+                  type="button"
                   variant={
                     loggedDate === getLocalDateString(-1)
                       ? "default"
@@ -1689,16 +1691,46 @@ export function QuickLogModal() {
                         <label className="text-sm text-muted-foreground">
                           Rating
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           {rating ? (
                             <>
-                              <span className="text-sm font-medium text-foreground tabular-nums">
+                              <button
+                                type="button"
+                                disabled={Number(rating) <= 0.5}
+                                onClick={() => {
+                                  const next = Math.max(
+                                    0.5,
+                                    Math.round((Number(rating) - 0.5) * 2) / 2,
+                                  );
+                                  setRating(String(next));
+                                }}
+                                aria-label="Decrease rating by 0.5"
+                                className="inline-flex h-6 items-center justify-center rounded border border-border bg-secondary px-1.5 text-xs font-medium text-secondary-foreground transition-colors hover:bg-[var(--control-hover)] disabled:opacity-40 cursor-pointer tabular-nums"
+                              >
+                                −0.5
+                              </button>
+                              <span className="min-w-14 text-center text-sm font-medium text-foreground tabular-nums">
                                 {rating} / 10
                               </span>
                               <button
                                 type="button"
+                                disabled={Number(rating) >= 10}
+                                onClick={() => {
+                                  const next = Math.min(
+                                    10,
+                                    Math.round((Number(rating) + 0.5) * 2) / 2,
+                                  );
+                                  setRating(String(next));
+                                }}
+                                aria-label="Increase rating by 0.5"
+                                className="inline-flex h-6 items-center justify-center rounded border border-border bg-secondary px-1.5 text-xs font-medium text-secondary-foreground transition-colors hover:bg-[var(--control-hover)] disabled:opacity-40 cursor-pointer tabular-nums"
+                              >
+                                +0.5
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setRating("")}
-                                className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                                className="ml-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
                               >
                                 Clear
                               </button>
@@ -1717,24 +1749,35 @@ export function QuickLogModal() {
                       >
                         {RATING_PILLS.map((val) => {
                           const numericRating = rating ? Number(rating) : null;
-                          const isSelected = numericRating === val;
+                          const isExact = numericRating === val;
+                          const isHalfAbove =
+                            numericRating != null &&
+                            numericRating === val + 0.5;
+                          const isHalfZero =
+                            val === 1 && numericRating === 0.5;
+                          const isHighlighted =
+                            isExact || isHalfAbove || isHalfZero;
                           return (
                             <button
                               key={val}
                               type="button"
                               role="radio"
-                              aria-checked={isSelected}
+                              aria-checked={isExact}
                               onClick={() =>
-                                setRating(isSelected ? "" : String(val))
+                                setRating(isExact ? "" : String(val))
                               }
                               className={cn(
                                 "h-9 rounded-[var(--radius)] border text-sm font-medium tabular-nums transition-colors cursor-pointer",
-                                isSelected
+                                isHighlighted
                                   ? "border-primary bg-primary text-primary-foreground"
                                   : "border-transparent bg-secondary text-secondary-foreground hover:bg-[var(--control-hover)]",
                               )}
                             >
-                              {val}
+                              {isHalfAbove
+                                ? `${val}.5`
+                                : isHalfZero
+                                  ? "0.5"
+                                  : val}
                             </button>
                           );
                         })}

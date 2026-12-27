@@ -17,6 +17,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopbar } from "@/components/app-topbar";
 import { QuickLogModal } from "@/components/quick-log-modal";
+import { ScrobblMark } from "@/components/scrobbl-logo";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -113,7 +114,12 @@ function RootLayout() {
   }, [data?.authenticated, isLoading, navigate, pathname]);
 
   if (isLoading) {
-    return <div className="loading-state min-h-screen">Loading…</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
+        <ScrobblMark className="h-9 w-9 animate-pulse opacity-60" />
+        <span className="sr-only">Loading…</span>
+      </div>
+    );
   }
 
   const isAuthenticated = Boolean(data?.authenticated);

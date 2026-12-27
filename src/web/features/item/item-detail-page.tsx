@@ -33,6 +33,7 @@ import { useQuickLog } from "@/lib/quick-log-context";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
 import { BackButton, PageLink } from "@/components/page-link";
+import { ItemDetailSkeleton } from "@/components/page-skeletons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -443,7 +444,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   );
 
   if (isLoading) {
-    return <div className="page-shell loading-state">Loading title…</div>;
+    return <ItemDetailSkeleton />;
   }
 
   if (error || !data) {

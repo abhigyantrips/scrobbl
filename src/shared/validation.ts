@@ -233,6 +233,10 @@ export const musicQuerySchema = z.object({
   range: timeRangeSchema.default("30d"),
   cursor: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  q: z.string().trim().max(200).optional(),
+  artist: z.string().trim().max(300).optional(),
+  album: z.string().trim().max(300).optional(),
+  track: z.string().trim().max(300).optional(),
 });
 
 export const listenBrainzTrackMetadataSchema = z.object({

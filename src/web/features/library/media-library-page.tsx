@@ -31,6 +31,7 @@ import { useQuickLog } from "@/lib/quick-log-context";
 import { cn } from "@/lib/utils";
 import { Empty } from "@/components/empty";
 import { KindIcon, MediaPoster } from "@/components/media-poster";
+import { LibraryGridSkeleton } from "@/components/page-skeletons";
 import { SelectField } from "@/components/select-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -401,9 +402,7 @@ export function MediaLibraryPage({
 
       {/* Gallery / List */}
       {libraryQuery.isLoading ? (
-        <div className="loading-state">
-          Loading {MEDIA_KIND_PROSE_PLURAL[kind]}…
-        </div>
+        <LibraryGridSkeleton mode={viewMode} />
       ) : libraryQuery.error || !data ? (
         <div className="error-banner" role="alert">
           {libraryQuery.error instanceof Error

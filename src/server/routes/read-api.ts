@@ -467,6 +467,10 @@ export function registerReadApiRoutes(
       const payload = db.getMusicAnalytics(query.range, defaultTimezone, {
         cursor: query.cursor,
         limit: query.limit,
+        q: query.q,
+        artist: query.artist,
+        album: query.album,
+        track: query.track,
       });
       return sendWithEtag(
         request,

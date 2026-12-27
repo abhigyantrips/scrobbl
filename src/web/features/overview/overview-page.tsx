@@ -34,6 +34,7 @@ import { DiaryLedger, groupLogsByDate } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
 import { KindIcon, MediaPoster } from "@/components/media-poster";
 import { PageLink } from "@/components/page-link";
+import { OverviewSkeleton } from "@/components/page-skeletons";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -162,7 +163,7 @@ export function OverviewPage() {
   }, [data]);
 
   if (isLoading) {
-    return <div className="page-shell loading-state">Loading overview…</div>;
+    return <OverviewSkeleton />;
   }
 
   if (error || !data) {

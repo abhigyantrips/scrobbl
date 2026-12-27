@@ -141,10 +141,18 @@ export function fetchMusic(params: {
   range: TimeRange;
   cursor?: string;
   limit?: number;
+  q?: string;
+  artist?: string;
+  album?: string;
+  track?: string;
 }): Promise<MusicAnalyticsResponse> {
   const qs = new URLSearchParams({ range: params.range });
   if (params.cursor) qs.set("cursor", params.cursor);
   if (params.limit) qs.set("limit", String(params.limit));
+  if (params.q?.trim()) qs.set("q", params.q.trim());
+  if (params.artist?.trim()) qs.set("artist", params.artist.trim());
+  if (params.album?.trim()) qs.set("album", params.album.trim());
+  if (params.track?.trim()) qs.set("track", params.track.trim());
   return apiFetch(`/api/v1/music?${qs.toString()}`);
 }
 
