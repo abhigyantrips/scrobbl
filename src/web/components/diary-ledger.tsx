@@ -136,28 +136,21 @@ function EntryActions({
 
 function EntryExtras({
   entry,
-  sourceLabel,
   onTagClick,
   className,
 }: {
   entry: ConsumptionLogWithItem;
-  sourceLabel: string | null;
   onTagClick?: (tag: string) => void;
   className?: string;
 }) {
-  if (!sourceLabel && entry.tags.length === 0 && !entry.note) {
+  if (entry.tags.length === 0 && !entry.note) {
     return null;
   }
 
   return (
     <div className={cn("space-y-1", className)}>
-      {sourceLabel || entry.tags.length > 0 ? (
+      {entry.tags.length > 0 ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {sourceLabel ? (
-            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">
-              {sourceLabel}
-            </span>
-          ) : null}
           {entry.tags.map((t) => (
             <button
               key={t}
@@ -296,6 +289,12 @@ export function DiaryLedger({
                               </span>
                             ) : null}
 
+                            {sourceLabel ? (
+                              <span className="shrink-0 rounded-[5px] bg-secondary px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+                                {sourceLabel}
+                              </span>
+                            ) : null}
+
                             {isFull && entry.item.ignored ? (
                               <IgnoredIndicator />
                             ) : null}
@@ -332,7 +331,6 @@ export function DiaryLedger({
                         {isFull ? (
                           <EntryExtras
                             entry={entry}
-                            sourceLabel={sourceLabel}
                             onTagClick={onTagClick}
                             className="mt-1 pl-[34px]"
                           />
@@ -465,6 +463,12 @@ export function DiaryLedger({
                                   {entry.rating != null ? (
                                     <RatingBadge rating={entry.rating} />
                                   ) : null}
+
+                                  {sourceLabel ? (
+                                    <span className="shrink-0 rounded-[5px] bg-secondary px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+                                      {sourceLabel}
+                                    </span>
+                                  ) : null}
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
@@ -491,7 +495,6 @@ export function DiaryLedger({
                               {isFull ? (
                                 <EntryExtras
                                   entry={entry}
-                                  sourceLabel={sourceLabel}
                                   onTagClick={onTagClick}
                                   className="mt-1"
                                 />

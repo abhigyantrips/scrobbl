@@ -5,7 +5,6 @@ import {
   Download01Icon,
   Key01Icon,
   LinkSquare02Icon,
-  Logout01Icon,
   RefreshIcon,
   Tick02Icon,
   Upload01Icon,
@@ -42,7 +41,6 @@ import { invalidateMediaQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { PageLink } from "@/components/page-link";
 import { SelectField } from "@/components/select-field";
-import { SignOutConfirmDialog } from "@/components/sign-out-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -177,7 +175,6 @@ export function SettingsPage() {
     null,
   );
   const [confirmDisconnectEpic, setConfirmDisconnectEpic] = useState(false);
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   useEffect(() => {
     if (!settingsQuery.data) return;
@@ -1000,35 +997,6 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* 6. Danger Zone */}
-      <Card className="border-destructive/40">
-        <CardHeader>
-          <div>
-            <CardTitle className="text-destructive">Danger Zone</CardTitle>
-            <CardDescription>Session and account access</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background p-4">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-foreground">Sign out</p>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                End your current admin session on this browser. You&apos;ll need
-                your admin password to sign back in.
-              </p>
-            </div>
-            <Button
-              variant="destructive"
-              className="shrink-0"
-              onClick={() => setConfirmSignOut(true)}
-            >
-              <HugeiconsIcon icon={Logout01Icon} size={16} />
-              Sign out
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
       {/* Revoke Token Confirmation */}
       <AlertDialog
         open={Boolean(tokenToRevoke)}
@@ -1099,12 +1067,6 @@ export function SettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {/* Sign Out Confirmation */}
-      <SignOutConfirmDialog
-        open={confirmSignOut}
-        onOpenChange={setConfirmSignOut}
-      />
     </main>
   );
 }

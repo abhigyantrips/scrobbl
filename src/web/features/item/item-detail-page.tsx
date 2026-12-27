@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCanGoBack, useRouter } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -24,11 +25,12 @@ import {
   MEDIA_KIND_COLORS,
   MEDIA_KIND_SINGULAR,
 } from "@/lib/format";
+import { usePreviousRoute } from "@/lib/nav-history";
 import { invalidateMediaQueries } from "@/lib/queries";
 import { useQuickLog } from "@/lib/quick-log-context";
 import { Empty } from "@/components/empty";
 import { MediaPoster } from "@/components/media-poster";
-import { PageLink } from "@/components/page-link";
+import { BackButton, PageLink } from "@/components/page-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -88,6 +90,9 @@ function FieldLabel({
 export function ItemDetailPage({ itemId }: { itemId: string }) {
   const { openQuickLog } = useQuickLog();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const previousRoute = usePreviousRoute();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editItemOpen, setEditItemOpen] = useState(false);
 
@@ -346,6 +351,16 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
     });
   };
 
+  const backControl = canGoBack ? (
+    <BackButton onClick={() => router.history.back()}>
+      {previousRoute ? `Back to ${previousRoute.label}` : "Back"}
+    </BackButton>
+  ) : (
+    <PageLink to="/diary" variant="back">
+      Back to Diary
+    </PageLink>
+  );
+
   if (isLoading) {
     return <div className="page-shell loading-state">Loading title…</div>;
   }
@@ -353,9 +368,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
   if (error || !data) {
     return (
       <main className="page-shell space-y-4">
-        <PageLink to="/diary" variant="back">
-          Back to Diary
-        </PageLink>
+        {backControl}
         <div className="error-banner" role="alert">
           {error instanceof Error ? error.message : "Item not found"}
         </div>
@@ -411,9 +424,7 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
 
   return (
     <main className="page-shell space-y-6">
-      <PageLink to="/diary" variant="back">
-        Back to Diary
-      </PageLink>
+      {backControl}
 
       {/* Hero Header */}
       <Card className="[--card-spacing:24px]">

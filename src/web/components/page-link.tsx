@@ -16,6 +16,34 @@ export type PageLinkProps = Omit<LinkProps, "children"> & {
   children: ReactNode;
 };
 
+export const PAGE_LINK_BACK_CLASS =
+  "group/page-link inline-flex shrink-0 items-center whitespace-nowrap font-medium transition-all select-none active:translate-y-px hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring h-8 gap-1.5 rounded-[10px] border border-border/80 bg-card pl-2.5 pr-3 text-xs text-muted-foreground hover:border-border hover:bg-secondary/75 hover:text-foreground cursor-pointer";
+
+export function BackButton({
+  onClick,
+  className,
+  children,
+}: {
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(PAGE_LINK_BACK_CLASS, className)}
+    >
+      <HugeiconsIcon
+        icon={ArrowLeft01Icon}
+        size={14}
+        className="shrink-0 text-muted-foreground transition-transform duration-150 group-hover/page-link:-translate-x-0.5 group-hover/page-link:text-foreground"
+      />
+      <span>{children}</span>
+    </button>
+  );
+}
+
 export function PageLink({
   variant = "card-action",
   icon,

@@ -3,8 +3,9 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import {
@@ -12,6 +13,7 @@ import {
   type DiaryDayGroup,
   type MediaKind,
 } from "../../../shared/types";
+import type { DiarySearch } from "@/routes/diary";
 import { deleteLog, fetchDiary } from "@/lib/api";
 import { MEDIA_KIND_LABELS } from "@/lib/format";
 import { invalidateMediaQueries } from "@/lib/queries";
@@ -27,24 +29,85 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
+function parseYmd(ymd: string | undefined): Date | undefined {
+  if (!ymd) return undefined;
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return undefined;
+  return new Date(y, m - 1, d);
+}
+
 export function DiaryPage() {
-  const [kind, setKind] = useState<"all" | MediaKind>("all");
-  const [tag, setTag] = useState<string>("");
-  const [searchText, setSearchText] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const search = useSearch({ from: "/diary" });
+  const navigate = useNavigate({ from: "/diary" });
+
+  const kind: "all" | MediaKind = search.kind ?? "all";
+  const tag = search.tag ?? "";
+  const debouncedQ = search.q ?? "";
+  const fromDate = search.from ?? "";
+  const toDate = search.to ?? fromDate;
+
+  const [searchText, setSearchText] = useState(debouncedQ);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const fromDate = dateRange?.from ? formatDateRangeToYmd(dateRange.from) : "";
-  const toDate = dateRange?.to ? formatDateRangeToYmd(dateRange.to) : fromDate;
+  const updateSearch = (patch: Partial<DiarySearch>) => {
+    void navigate({
+      search: (prev) => {
+        const next: DiarySearch = { ...prev, ...patch };
+        return {
+          kind: next.kind || undefined,
+          tag: next.tag || undefined,
+          q: next.q || undefined,
+          from: next.from || undefined,
+          to: next.to || undefined,
+        };
+      },
+      replace: true,
+    });
+  };
+
+  const setKind = (nextKind: "all" | MediaKind) => {
+    updateSearch({
+      kind: nextKind === "all" ? undefined : nextKind,
+      tag: undefined,
+    });
+  };
+
+  const setTag = (nextTag: string) => {
+    updateSearch({ tag: nextTag || undefined });
+  };
+
+  const dateRange = useMemo<DateRange | undefined>(() => {
+    const from = parseYmd(search.from);
+    if (!from) return undefined;
+    const to = parseYmd(search.to) ?? from;
+    return { from, to };
+  }, [search.from, search.to]);
+
+  const setDateRange = (next: DateRange | undefined) => {
+    if (!next?.from) {
+      updateSearch({ from: undefined, to: undefined });
+      return;
+    }
+    const nextFrom = formatDateRangeToYmd(next.from);
+    const nextTo = next.to ? formatDateRangeToYmd(next.to) : nextFrom;
+    updateSearch({ from: nextFrom, to: nextTo });
+  };
 
   const { openQuickLog } = useQuickLog();
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQ(searchText.trim()), 200);
+    setSearchText(debouncedQ);
+  }, [debouncedQ]);
+
+  useEffect(() => {
+    const trimmed = searchText.trim();
+    if (trimmed === debouncedQ) return;
+    const timer = setTimeout(() => {
+      updateSearch({ q: trimmed || undefined });
+    }, 200);
     return () => clearTimeout(timer);
-  }, [searchText]);
+  }, [searchText, debouncedQ]);
 
   const diaryQuery = useInfiniteQuery({
     queryKey: ["diary", kind, tag, debouncedQ, fromDate, toDate],
@@ -101,16 +164,6 @@ export function DiaryPage() {
             current filters
           </p>
         </div>
-        <Button
-          variant="default"
-          className="control-sized px-4"
-          onClick={() =>
-            openQuickLog({ kind: kind === "all" ? undefined : kind })
-          }
-        >
-          <HugeiconsIcon icon={Add01Icon} size={16} />
-          Log entry
-        </Button>
       </div>
 
       {/* Filters Panel */}
@@ -119,10 +172,7 @@ export function DiaryPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setKind("all");
-              setTag("");
-            }}
+            onClick={() => setKind("all")}
             className={cn(
               "rounded-[var(--radius)] border px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer",
               kind === "all"
@@ -136,10 +186,7 @@ export function DiaryPage() {
             <button
               key={k}
               type="button"
-              onClick={() => {
-                setKind(k);
-                setTag("");
-              }}
+              onClick={() => setKind(k)}
               className={cn(
                 "rounded-[var(--radius)] border px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer",
                 kind === k

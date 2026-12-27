@@ -1,7 +1,8 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MusicNote01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -38,7 +39,18 @@ import {
 const matchByDate = matchByDataKey("date");
 
 export function MusicPage() {
-  const [range, setRange] = useState<TimeRange>("30d");
+  const search = useSearch({ from: "/music" });
+  const navigate = useNavigate({ from: "/music" });
+  const range: TimeRange = search.range ?? "30d";
+  const setRange = (next: TimeRange) => {
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        range: next === "30d" ? undefined : next,
+      }),
+      replace: true,
+    });
+  };
 
   const musicQuery = useInfiniteQuery({
     queryKey: ["music", range],

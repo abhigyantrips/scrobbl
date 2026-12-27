@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -30,7 +30,6 @@ import { cn } from "@/lib/utils";
 import { DiaryLedger, groupLogsByDate } from "@/components/diary-ledger";
 import { Empty } from "@/components/empty";
 import { KindIcon, MediaPoster } from "@/components/media-poster";
-import { NowPlayingStrip } from "@/components/now-playing-bar";
 import { PageLink } from "@/components/page-link";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
@@ -114,7 +113,18 @@ function DailyActivityTooltip({
 }
 
 export function OverviewPage() {
-  const [range, setRange] = useState<TimeRange>("30d");
+  const search = useSearch({ from: "/" });
+  const navigate = useNavigate({ from: "/" });
+  const range: TimeRange = search.range ?? "30d";
+  const setRange = (next: TimeRange) => {
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        range: next === "30d" ? undefined : next,
+      }),
+      replace: true,
+    });
+  };
   const { openQuickLog } = useQuickLog();
 
   const { data, isLoading, isFetching, isPlaceholderData, error } = useQuery({
@@ -220,13 +230,6 @@ export function OverviewPage() {
           loading={isRangeLoading}
         />
       </section>
-
-      {/* Live Now Playing (desktop only — mobile shows it in the sidebar) */}
-      <NowPlayingStrip
-        music={data.nowPlaying}
-        game={data.gameNowPlaying}
-        className="hidden md:flex"
-      />
 
       {/* 6-metric KPI Strip */}
       <section className="kpi-strip">
