@@ -3,8 +3,8 @@ import {
   listenBrainzListensQuerySchema,
   listenBrainzSubmitSchema,
 } from "../../shared/validation.js";
-import { isAdminSessionValid, type AuthGuards } from "../auth.js";
-import type { ScrobblDatabase } from "../database.js";
+import { isAdminSessionValid, type AuthGuards } from "../security/auth.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import { formatDateInTimezone } from "../dates.js";
 import { HttpError } from "../log-metrics.js";
 import type { ArtworkResolver } from "../providers/artwork.js";

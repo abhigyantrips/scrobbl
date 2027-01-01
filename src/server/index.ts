@@ -2,7 +2,7 @@ import "dotenv/config";
 import { dirname, resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { buildApp } from "./app.js";
-import { loadOrCreateSessionSecret } from "./auth.js";
+import { loadOrCreateSessionSecret } from "./security/auth.js";
 
 const databasePath = resolve(process.env.DATABASE_PATH || "data/scrobbl.db");
 await mkdir(dirname(databasePath), { recursive: true });

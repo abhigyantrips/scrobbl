@@ -16,7 +16,7 @@ import { QuickLogProvider, useQuickLog } from "@/lib/quick-log-context";
 import { ThemeProvider } from "@/lib/theme";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopbar } from "@/components/app-topbar";
-import { QuickLogModal } from "@/components/quick-log-modal";
+import { QuickLogModal } from "@/features/quick-log";
 import { ScrobblMark } from "@/components/scrobbl-logo";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";

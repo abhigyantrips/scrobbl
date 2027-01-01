@@ -8,8 +8,8 @@ import { buildApp } from "../src/server/app.js";
 import {
   generateApiToken,
   loadOrCreateSessionSecret,
-} from "../src/server/auth.js";
-import * as schema from "../src/server/schema.js";
+} from "../src/server/security/auth.js";
+import * as schema from "../src/server/db/schema.js";
 
 const TEST_PASSWORD = "test-admin-password-123";
 const TEST_SECRET = "0123456789abcdef0123456789abcdef";

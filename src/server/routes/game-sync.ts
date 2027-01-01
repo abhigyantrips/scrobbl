@@ -3,8 +3,8 @@ import {
   epicConnectSchema,
   gameSessionWebhookSchema,
 } from "../../shared/validation.js";
-import type { AuthGuards } from "../auth.js";
-import type { ScrobblDatabase } from "../database.js";
+import type { AuthGuards } from "../security/auth.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import { resolveLogTimestamps } from "../dates.js";
 import { HttpError } from "../log-metrics.js";
 import type { GameSyncService } from "../sync/scheduler.js";

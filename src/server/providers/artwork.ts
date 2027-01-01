@@ -1,7 +1,7 @@
 import {
   normalizeArtworkAlbumKey,
   type ScrobblDatabase,
-} from "../database.js";
+} from "../db/index.js";
 import { fetchWithTimeout, type FetchLike } from "./types.js";
 
 const ARTWORK_RESOLVER_VERSION = 2;

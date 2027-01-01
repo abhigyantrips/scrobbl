@@ -271,3 +271,8 @@ export const listenBrainzListensQuerySchema = z.object({
   max_ts: z.coerce.number().int().positive().optional(),
   min_ts: z.coerce.number().int().positive().optional(),
 });
+
+export type CreateLogInput = z.infer<typeof createLogSchema>;
+export type UpdateLogInput = z.infer<typeof updateLogSchema>;
+export type UpdateItemInput = z.infer<typeof updateItemSchema>;
+export type IgnoreItemInput = z.infer<typeof ignoreItemSchema>;

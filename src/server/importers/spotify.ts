@@ -1,5 +1,5 @@
 import type { SpotifyImportSummary } from "../../shared/types.js";
-import type { ScrobblDatabase } from "../database.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import { formatDateInTimezone } from "../dates.js";
 import { HttpError } from "../log-metrics.js";
 import type { ArtworkResolver } from "../providers/artwork.js";

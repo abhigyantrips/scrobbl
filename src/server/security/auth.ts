@@ -2,9 +2,9 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { ScrobblDatabase } from "./database.js";
-import type { ApiTokenRow } from "./schema.js";
-import type { TokenScope } from "../shared/types.js";
+import type { ScrobblDatabase } from "../db/index.js";
+import type { ApiTokenRow } from "../db/schema.js";
+import type { TokenScope } from "../../shared/types.js";
 
 export const SESSION_COOKIE_NAME = "scrobbl_session";
 export const SESSION_TTL_SECONDS = 7 * 86_400;

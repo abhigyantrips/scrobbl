@@ -3,7 +3,7 @@ import type {
   MediaItem,
   SyncRunResult,
 } from "../../shared/types.js";
-import type { ScrobblDatabase } from "../database.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import { formatDateInTimezone } from "../dates.js";
 
 export const SESSION_COALESCE_WINDOW_MS = 60 * 60 * 1000;

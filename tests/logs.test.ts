@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/server/app.js";
-import { generateApiToken } from "../src/server/auth.js";
+import { generateApiToken } from "../src/server/security/auth.js";
 import {
   addDaysToDateString,
   dateStringToEndOfDayMs,
@@ -13,7 +13,7 @@ import {
   formatDateInTimezone,
   resolveLogTimestamps,
 } from "../src/server/dates.js";
-import * as schema from "../src/server/schema.js";
+import * as schema from "../src/server/db/schema.js";
 import type { FetchLike } from "../src/server/providers/index.js";
 
 const TEST_PASSWORD = "test-admin-password-123";

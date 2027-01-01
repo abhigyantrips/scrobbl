@@ -6,12 +6,12 @@ import { existsSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { z } from "zod";
 import type { HealthResponse } from "../shared/types.js";
-import { ScrobblDatabase } from "./database.js";
+import { ScrobblDatabase } from "./db/index.js";
 import {
   createAuthGuards,
   getClientIp,
   type AuthGuards,
-} from "./auth.js";
+} from "./security/auth.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerLogRoutes } from "./routes/logs.js";
 import { registerReadApiRoutes } from "./routes/read-api.js";
@@ -38,6 +38,9 @@ import {
   getPostersDir,
   MAX_LOCAL_POSTER_BYTES,
 } from "./posters.js";
+import { createMetadataBackfillService } from "./services/backfill.js";
+import { createItemService } from "./services/item-service.js";
+import { createLogService } from "./services/log-service.js";
 
 export type AppOptions = {
   databasePath: string;
@@ -100,6 +103,23 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       ...options.gameSync,
       fetchImpl: options.gameSync?.fetchImpl ?? options.providers?.fetchImpl,
     },
+  });
+
+  const itemService = createItemService({
+    db,
+    providers,
+    postersDir,
+  });
+  const logService = createLogService({
+    db,
+    providers,
+    defaultTimezone,
+  });
+  const backfill = createMetadataBackfillService({
+    db,
+    igdb: providers.igdb,
+    anilist: providers.anilist,
+    artwork,
   });
 
   const app = Fastify({
@@ -216,17 +236,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     registerLogRoutes(app, {
       db,
       guards,
-      providers,
-      defaultTimezone,
-      postersDir,
+      itemService,
+      logService,
     });
 
     registerReadApiRoutes(app, {
       db,
       guards,
-      igdb: providers.igdb,
-      anilist: providers.anilist,
-      artwork,
+      backfill,
       defaultTimezone,
       publicOrigin: options.publicOrigin,
       postersDir,

@@ -7,7 +7,7 @@ import {
   setSessionCookie,
   verifyAdminPassword,
   type AuthGuards,
-} from "../auth.js";
+} from "../security/auth.js";
 
 export type AuthRouteOptions = {
   adminPassword: string;

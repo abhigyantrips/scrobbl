@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto";
 import {
   normalizeArtworkAlbumKey,
   ScrobblDatabase,
-} from "../src/server/database.js";
+} from "../src/server/db/index.js";
 import {
   addDaysToDateString,
   dateStringToTimestampMs,
   formatDateInTimezone,
 } from "../src/server/dates.js";
-import * as schema from "../src/server/schema.js";
+import * as schema from "../src/server/db/schema.js";
 
 const TIMEZONE = process.env.TZ || "Asia/Kolkata";
 const targetArg = process.argv[2] || process.env.DEMO_DATABASE_PATH || "data/demo.db";

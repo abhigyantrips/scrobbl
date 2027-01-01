@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildApp } from "../src/server/app.js";
-import { generateApiToken } from "../src/server/auth.js";
+import { generateApiToken } from "../src/server/security/auth.js";
 import type { FetchLike } from "../src/server/providers/index.js";
 import type {
   DiaryResponse,

@@ -14,7 +14,7 @@ import type {
   MediaProvider,
   MusicSource,
   TokenScope,
-} from "../shared/types.js";
+} from "../../shared/types.js";
 
 export const mediaItems = sqliteTable(
   "media_items",

@@ -1,8 +1,9 @@
 import type { MediaItem, SyncRunResult } from "../../shared/types.js";
-import { decryptJson, encryptJson } from "../crypto.js";
-import type { ScrobblDatabase } from "../database.js";
+import { decryptJson, encryptJson } from "../security/crypto.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import { fetchWithTimeout, type FetchLike } from "../providers/types.js";
+import { resolveEpicGameMediaItem } from "../services/item-service.js";
 import {
   processGamePlaytimeSnapshots,
   type GamePlaytimeSnapshot,
@@ -288,52 +289,16 @@ export function createEpicSyncClient(options: {
     return titles;
   };
 
-  const resolveEpicMediaItem = async (
+  const resolveEpicMediaItem = (
     artifactId: string,
     gameName: string,
-  ): Promise<MediaItem> => {
-    const existingManual = db.findMediaItemByExternal(
-      "manual",
-      "game",
-      `epic:${artifactId}`,
-    );
-    if (existingManual) return existingManual;
-
-    if (igdb.configured && gameName && gameName !== artifactId) {
-      try {
-        const candidates = await igdb.searchGames(gameName);
-        const exact =
-          candidates.find(
-            (c) => c.title.toLowerCase() === gameName.toLowerCase(),
-          ) ?? candidates[0];
-        if (exact) {
-          return db.upsertMediaItem({
-            kind: "game",
-            provider: "igdb",
-            externalId: exact.externalId,
-            title: exact.title,
-            subtitle: exact.subtitle,
-            year: exact.year,
-            posterUrl: exact.posterUrl,
-            metadata: {
-              ...(exact.metadata ?? {}),
-              epicArtifactId: artifactId,
-            },
-          });
-        }
-      } catch {
-        // Fallback cleanly to manual item
-      }
-    }
-
-    return db.upsertMediaItem({
-      kind: "game",
-      provider: "manual",
-      externalId: `epic:${artifactId}`,
-      title: gameName || artifactId,
-      metadata: { epicArtifactId: artifactId },
+  ): Promise<MediaItem> =>
+    resolveEpicGameMediaItem({
+      db,
+      igdb,
+      artifactId,
+      gameName,
     });
-  };
 
   const syncPlaytime = async (now = Date.now()): Promise<SyncRunResult> => {
     const auth = await getValidAuth(now);

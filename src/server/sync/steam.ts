@@ -1,11 +1,17 @@
 import type { MediaItem, SyncRunResult } from "../../shared/types.js";
-import type { ScrobblDatabase } from "../database.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import { fetchWithTimeout, type FetchLike } from "../providers/types.js";
+import {
+  resolveSteamGameMediaItem,
+  steamCoverUrl,
+} from "../services/item-service.js";
 import {
   processGamePlaytimeSnapshots,
   type GamePlaytimeSnapshot,
 } from "./diff-engine.js";
+
+export { steamCoverUrl };
 
 const STEAM_API_BASE = "https://api.steampowered.com";
 
@@ -40,10 +46,6 @@ export type SteamSyncClient = {
   }) => Promise<SyncRunResult>;
 };
 
-export function steamCoverUrl(appId: string): string {
-  return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900_2x.jpg`;
-}
-
 export function createSteamSyncClient(options: {
   apiKey?: string;
   steamId?: string;
@@ -71,49 +73,16 @@ export function createSteamSyncClient(options: {
     return (await response.json()) as T;
   };
 
-  const resolveSteamMediaItem = async (
+  const resolveSteamMediaItem = (
     appId: string,
     gameName: string,
-  ): Promise<MediaItem> => {
-    const existingManual = db.findMediaItemByExternal(
-      "manual",
-      "game",
-      `steam:${appId}`,
-    );
-    if (existingManual) return existingManual;
-
-    if (igdb.configured) {
-      try {
-        const igdbMatch = await igdb.findGameBySteamAppId(appId);
-        if (igdbMatch) {
-          return db.upsertMediaItem({
-            kind: "game",
-            provider: "igdb",
-            externalId: igdbMatch.externalId,
-            title: igdbMatch.title,
-            subtitle: igdbMatch.subtitle,
-            year: igdbMatch.year,
-            posterUrl: igdbMatch.posterUrl ?? steamCoverUrl(appId),
-            metadata: {
-              ...(igdbMatch.metadata ?? {}),
-              steamAppId: appId,
-            },
-          });
-        }
-      } catch {
-        // Fall back cleanly to Steam metadata
-      }
-    }
-
-    return db.upsertMediaItem({
-      kind: "game",
-      provider: "manual",
-      externalId: `steam:${appId}`,
-      title: gameName || `Steam App ${appId}`,
-      posterUrl: steamCoverUrl(appId),
-      metadata: { steamAppId: appId },
+  ): Promise<MediaItem> =>
+    resolveSteamGameMediaItem({
+      db,
+      igdb,
+      appId,
+      gameName,
     });
-  };
 
   const pollLiveStatus = async (
     now = Date.now(),

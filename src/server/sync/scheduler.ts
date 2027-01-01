@@ -2,7 +2,7 @@ import type {
   GameSyncStatusResponse,
   SyncRunResult,
 } from "../../shared/types.js";
-import type { ScrobblDatabase } from "../database.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import type { FetchLike } from "../providers/types.js";
 import { createEpicSyncClient, type EpicSyncClient } from "./epic.js";

@@ -5,8 +5,8 @@ import {
   createTokenSchema,
   updateSettingsSchema,
 } from "../../shared/validation.js";
-import { generateApiToken, type AuthGuards } from "../auth.js";
-import type { ScrobblDatabase } from "../database.js";
+import { generateApiToken, type AuthGuards } from "../security/auth.js";
+import type { ScrobblDatabase } from "../db/index.js";
 import { formatDateInTimezone, isValidTimezone } from "../dates.js";
 import { importSpotifyHistory } from "../importers/spotify.js";
 import { HttpError } from "../log-metrics.js";
