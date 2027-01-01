@@ -3,6 +3,7 @@ import type {
   MediaProvider,
   ProviderHealthEntry,
 } from "../../shared/types.js";
+import type { AppLogger } from "../logger.js";
 import { createAniListProvider, type AniListProvider } from "./anilist.js";
 import { createIgdbProvider, type IgdbProvider } from "./igdb.js";
 import {
@@ -20,6 +21,7 @@ export type ProvidersConfig = {
   twitchClientSecret?: string;
   apiContact?: string;
   fetchImpl?: FetchLike;
+  logger?: AppLogger;
 };
 
 export type UpstreamSearchResult = {
@@ -50,6 +52,7 @@ export type MetadataProviders = {
 export function createMetadataProviders(
   config: ProvidersConfig = {},
 ): MetadataProviders {
+  const { logger } = config;
   const tmdb = createTmdbProvider({
     apiToken: config.tmdbApiToken,
     fetchImpl: config.fetchImpl,
@@ -116,6 +119,7 @@ export function createMetadataProviders(
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Upstream search failed";
+      logger?.warn({ err, kind, query }, "Upstream metadata search failed");
       return {
         results: [],
         configured: true,
@@ -160,8 +164,11 @@ export function createMetadataProviders(
       ) {
         return await igdb.getGameById(input.externalId);
       }
-    } catch {
-      // Never block logging if upstream detail enrichment fails
+    } catch (err) {
+      logger?.warn(
+        { err, kind: input.kind, provider: input.provider, externalId: input.externalId },
+        "Upstream detail enrichment failed",
+      );
     }
     return null;
   };

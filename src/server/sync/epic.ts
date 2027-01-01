@@ -1,6 +1,7 @@
 import type { MediaItem, SyncRunResult } from "../../shared/types.js";
 import { decryptJson, encryptJson } from "../security/crypto.js";
 import type { ScrobblDatabase } from "../db/index.js";
+import type { AppLogger } from "../logger.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import { fetchWithTimeout, type FetchLike } from "../providers/types.js";
 import { resolveEpicGameMediaItem } from "../services/item-service.js";
@@ -102,9 +103,10 @@ export function createEpicSyncClient(options: {
   sessionSecret: string;
   igdb: IgdbProvider;
   defaultTimezone: string;
+  logger?: AppLogger;
   fetchImpl?: FetchLike;
 }): EpicSyncClient {
-  const { db, sessionSecret, igdb, defaultTimezone } = options;
+  const { db, sessionSecret, igdb, defaultTimezone, logger } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
 
   const loadAuth = (): StoredEpicAuth | null => {
@@ -282,8 +284,11 @@ export function createEpicSyncClient(options: {
           rec.metadata?.title?.trim() || rec.appName?.trim() || rec.artifactId;
         titles.set(rec.artifactId, name);
       }
-    } catch {
-      // Fallback to artifactId if library metadata endpoint fails
+    } catch (error) {
+      logger?.warn(
+        { err: error, platform: "epic" },
+        "Epic library metadata lookup failed; falling back to artifact IDs",
+      );
     }
 
     return titles;
@@ -298,6 +303,7 @@ export function createEpicSyncClient(options: {
       igdb,
       artifactId,
       gameName,
+      logger,
     });
 
   const syncPlaytime = async (now = Date.now()): Promise<SyncRunResult> => {

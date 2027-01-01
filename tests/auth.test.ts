@@ -210,13 +210,13 @@ test("auth login, signed cookie, origin check, and logout lifecycle", async (t) 
   assert.match(logout.headers["set-cookie"] as string, /scrobbl_session=;/);
 });
 
-test("login rate-limiting respects CF-Connecting-IP when TRUST_CLOUDFLARE_HEADERS is enabled", async (t) => {
+test("login rate-limiting respects X-Forwarded-For when trustProxy is enabled and sets Secure cookies over proxied HTTPS", async (t) => {
   const dir = makeTempDir();
   const app = await buildApp({
     databasePath: join(dir, "test.db"),
     adminPassword: TEST_PASSWORD,
     sessionSecret: TEST_SECRET,
-    trustCloudflare: true,
+    trustProxy: true,
     serveStatic: false,
   });
   t.after(async () => {
@@ -228,7 +228,7 @@ test("login rate-limiting respects CF-Connecting-IP when TRUST_CLOUDFLARE_HEADER
     const attempt = await app.inject({
       method: "POST",
       url: "/api/auth/login",
-      headers: { "cf-connecting-ip": "203.0.113.10" },
+      headers: { "x-forwarded-for": "203.0.113.10" },
       payload: { password: "wrong-password-123" },
     });
     assert.equal(attempt.statusCode, 401);
@@ -237,19 +237,39 @@ test("login rate-limiting respects CF-Connecting-IP when TRUST_CLOUDFLARE_HEADER
   const rateLimited = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    headers: { "cf-connecting-ip": "203.0.113.10" },
+    headers: { "x-forwarded-for": "203.0.113.10" },
     payload: { password: TEST_PASSWORD },
   });
   assert.equal(rateLimited.statusCode, 429);
 
-  // Different client IP behind Cloudflare should not be blocked.
+  // Different client IP behind proxy should not be blocked, and proxied HTTPS sets Secure cookie.
   const otherClient = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    headers: { "cf-connecting-ip": "203.0.113.20" },
+    headers: {
+      "x-forwarded-for": "203.0.113.20",
+      "x-forwarded-proto": "https",
+      host: "scrobbl.example.com",
+    },
     payload: { password: TEST_PASSWORD },
   });
   assert.equal(otherClient.statusCode, 200);
+  const setCookie = otherClient.headers["set-cookie"] as string;
+  assert.match(setCookie, /Secure/);
+
+  // Without PUBLIC_ORIGIN set, proxied HTTPS Origin matches automatically.
+  const cookieHeader = setCookie.split(";")[0];
+  const logout = await app.inject({
+    method: "POST",
+    url: "/api/auth/logout",
+    headers: {
+      cookie: cookieHeader,
+      "x-forwarded-proto": "https",
+      host: "scrobbl.example.com",
+      origin: "https://scrobbl.example.com",
+    },
+  });
+  assert.equal(logout.statusCode, 200);
 });
 
 test("auth guards isolate admin cookie, read token, and scrobble token scopes", async (t) => {

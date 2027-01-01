@@ -3,6 +3,7 @@ import type {
   SyncRunResult,
 } from "../../shared/types.js";
 import type { ScrobblDatabase } from "../db/index.js";
+import type { AppLogger } from "../logger.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import type { FetchLike } from "../providers/types.js";
 import { createEpicSyncClient, type EpicSyncClient } from "./epic.js";
@@ -38,13 +39,15 @@ export function createGameSyncService(options: {
   igdb: IgdbProvider;
   sessionSecret: string;
   defaultTimezone: string;
+  logger?: AppLogger;
   config?: GameSyncConfig;
 }): GameSyncService {
-  const { db, igdb, sessionSecret, defaultTimezone, config } = options;
-  const intervalMinutes = Math.max(
-    1,
-    Math.min(1440, Math.round(config?.intervalMinutes ?? 15)),
-  );
+  const { db, igdb, sessionSecret, defaultTimezone, logger, config } = options;
+  const rawInterval = config?.intervalMinutes;
+  const intervalMinutes =
+    typeof rawInterval === "number" && Number.isFinite(rawInterval)
+      ? Math.max(1, Math.min(1440, Math.round(rawInterval)))
+      : 15;
 
   const steam = createSteamSyncClient({
     apiKey: config?.steamApiKey,
@@ -52,6 +55,7 @@ export function createGameSyncService(options: {
     db,
     igdb,
     defaultTimezone,
+    logger,
     fetchImpl: config?.fetchImpl,
   });
 
@@ -60,6 +64,7 @@ export function createGameSyncService(options: {
     sessionSecret,
     igdb,
     defaultTimezone,
+    logger,
     fetchImpl: config?.fetchImpl,
   });
 
@@ -111,6 +116,7 @@ export function createGameSyncService(options: {
     } catch (error) {
       steamLastError =
         error instanceof Error ? error.message : "Steam live status poll failed";
+      logger?.warn({ err: error, platform: "steam" }, "Steam live status poll failed");
     }
   };
 
@@ -119,8 +125,8 @@ export function createGameSyncService(options: {
       steamSyncRunning = true;
       try {
         await syncSteam({ full: false });
-      } catch {
-        // Error recorded in steamLastError
+      } catch (error) {
+        logger?.warn({ err: error, platform: "steam" }, "Scheduled Steam sync failed");
       } finally {
         steamSyncRunning = false;
       }
@@ -131,8 +137,8 @@ export function createGameSyncService(options: {
       epicSyncRunning = true;
       try {
         await syncEpic();
-      } catch {
-        // Error recorded in epicLastError
+      } catch (error) {
+        logger?.warn({ err: error, platform: "epic" }, "Scheduled Epic sync failed");
       } finally {
         epicSyncRunning = false;
       }
@@ -141,6 +147,7 @@ export function createGameSyncService(options: {
 
   const start = (): void => {
     if (liveTimer || playtimeTimer) return;
+    logger?.info({ intervalMinutes }, "Started background game sync scheduler");
     liveTimer = setInterval(() => {
       void pollSteamLive();
     }, STEAM_LIVE_POLL_MS);

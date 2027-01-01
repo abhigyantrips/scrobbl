@@ -89,24 +89,6 @@ export function extractAuthToken(
   };
 }
 
-export function getClientIp(
-  request: FastifyRequest,
-  trustCloudflare: boolean,
-): string {
-  if (trustCloudflare) {
-    const cfIp = request.headers["cf-connecting-ip"];
-    if (typeof cfIp === "string" && cfIp.trim()) {
-      return cfIp.trim();
-    }
-    const forwarded = request.headers["x-forwarded-for"];
-    if (typeof forwarded === "string" && forwarded.trim()) {
-      const first = forwarded.split(",")[0]?.trim();
-      if (first) return first;
-    }
-  }
-  return request.ip;
-}
-
 export function isAdminSessionValid(
   request: FastifyRequest,
   now = Date.now(),
@@ -136,12 +118,23 @@ export function isAllowedOrigin(
   return normalizeOrigin(originHeader) === expected;
 }
 
+export function isSecureRequest(
+  request: FastifyRequest,
+  publicOrigin?: string,
+): boolean {
+  if (publicOrigin) {
+    return publicOrigin.startsWith("https://");
+  }
+  return request.protocol === "https";
+}
+
 export function setSessionCookie(
+  request: FastifyRequest,
   reply: FastifyReply,
   publicOrigin?: string,
   now = Date.now(),
 ): void {
-  const secure = publicOrigin?.startsWith("https://") ?? false;
+  const secure = isSecureRequest(request, publicOrigin);
   reply.setCookie(SESSION_COOKIE_NAME, String(now + SESSION_TTL_MS), {
     path: "/",
     signed: true,
@@ -153,10 +146,11 @@ export function setSessionCookie(
 }
 
 export function clearSessionCookie(
+  request: FastifyRequest,
   reply: FastifyReply,
   publicOrigin?: string,
 ): void {
-  const secure = publicOrigin?.startsWith("https://") ?? false;
+  const secure = isSecureRequest(request, publicOrigin);
   reply.clearCookie(SESSION_COOKIE_NAME, {
     path: "/",
     httpOnly: true,

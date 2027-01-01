@@ -2,6 +2,7 @@ import {
   normalizeArtworkAlbumKey,
   type ScrobblDatabase,
 } from "../db/index.js";
+import type { AppLogger } from "../logger.js";
 import { fetchWithTimeout, type FetchLike } from "./types.js";
 
 const ARTWORK_RESOLVER_VERSION = 2;
@@ -141,8 +142,9 @@ export function createArtworkResolver(options: {
   fetchImpl?: FetchLike;
   enabled?: boolean;
   minRequestIntervalMs?: number;
+  logger?: AppLogger;
 }): ArtworkResolver {
-  const { db } = options;
+  const { db, logger } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const enabled = options.enabled ?? true;
   const minRequestIntervalMs =
@@ -204,7 +206,11 @@ export function createArtworkResolver(options: {
         artUrl: null,
         transientError: isTransientHttpStatus(response.status),
       };
-    } catch {
+    } catch (error) {
+      logger?.warn(
+        { err: error, provider: "coverartarchive", releaseMbid },
+        "Cover Art Archive lookup failed",
+      );
       return { artUrl: null, transientError: true };
     }
   };
@@ -244,6 +250,10 @@ export function createArtworkResolver(options: {
             hadTransientError = true;
             if (response.status === 429 || response.status === 403) {
               itunesRateLimitedUntil = Date.now() + ITUNES_RATE_LIMIT_BACKOFF_MS;
+              logger?.warn(
+                { provider: "itunes", status: response.status },
+                "iTunes artwork search rate-limited; backing off",
+              );
               break;
             }
           }
@@ -269,7 +279,11 @@ export function createArtworkResolver(options: {
         if (bestUrl) {
           return { artUrl: bestUrl, transientError: false };
         }
-      } catch {
+      } catch (error) {
+        logger?.warn(
+          { err: error, provider: "itunes", artistName, albumName },
+          "iTunes artwork lookup failed",
+        );
         hadTransientError = true;
       }
     }
@@ -310,7 +324,11 @@ export function createArtworkResolver(options: {
         if (artUrl) {
           return { artUrl, transientError: false };
         }
-      } catch {
+      } catch (error) {
+        logger?.warn(
+          { err: error, provider: "deezer", artistName, albumName },
+          "Deezer artwork lookup failed",
+        );
         hadTransientError = true;
       }
     }
@@ -339,7 +357,11 @@ export function createArtworkResolver(options: {
           lastRequestStartedAt = Date.now();
           const result = await job.run();
           job.resolve(result);
-        } catch {
+        } catch (error) {
+          logger?.error(
+            { err: error, dedupeKey: job.dedupeKey },
+            "Background artwork queue job failed",
+          );
           job.resolve(null);
         } finally {
           inflight.delete(job.dedupeKey);
@@ -487,8 +509,8 @@ export function createArtworkResolver(options: {
 
   const enqueueLookup = (input: ArtworkLookupInput): void => {
     if (!enabled || closed || queue.length >= MAX_ENQUEUE_BACKLOG) return;
-    void resolveArtwork(input).catch(() => {
-      // Never propagate background artwork errors
+    void resolveArtwork(input).catch((error) => {
+      logger?.warn({ err: error }, "Background artwork lookup failed");
     });
   };
 

@@ -15,6 +15,7 @@
     "test": "tsx --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
     "seed:demo": "tsx scripts/seed.ts"
   },
   "dependencies": {

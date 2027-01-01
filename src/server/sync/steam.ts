@@ -1,5 +1,6 @@
 import type { MediaItem, SyncRunResult } from "../../shared/types.js";
 import type { ScrobblDatabase } from "../db/index.js";
+import type { AppLogger } from "../logger.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import { fetchWithTimeout, type FetchLike } from "../providers/types.js";
 import {
@@ -52,12 +53,13 @@ export function createSteamSyncClient(options: {
   db: ScrobblDatabase;
   igdb: IgdbProvider;
   defaultTimezone: string;
+  logger?: AppLogger;
   fetchImpl?: FetchLike;
 }): SteamSyncClient {
   const apiKey = options.apiKey?.trim() || "";
   const steamId = options.steamId?.trim() || "";
   const fetchImpl = options.fetchImpl ?? fetch;
-  const { db, igdb, defaultTimezone } = options;
+  const { db, igdb, defaultTimezone, logger } = options;
 
   const isConfigured = () => Boolean(apiKey && steamId);
 
@@ -82,6 +84,7 @@ export function createSteamSyncClient(options: {
       igdb,
       appId,
       gameName,
+      logger,
     });
 
   const pollLiveStatus = async (

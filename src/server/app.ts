@@ -6,10 +6,11 @@ import { existsSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { z } from "zod";
 import type { HealthResponse } from "../shared/types.js";
+import type { TrustProxyConfig } from "./config.js";
 import { ScrobblDatabase } from "./db/index.js";
+import { HttpError } from "./log-metrics.js";
 import {
   createAuthGuards,
-  getClientIp,
   type AuthGuards,
 } from "./security/auth.js";
 import { registerAuthRoutes } from "./routes/auth.js";
@@ -48,7 +49,7 @@ export type AppOptions = {
   adminPassword: string;
   sessionSecret: string;
   publicOrigin?: string;
-  trustCloudflare?: boolean;
+  trustProxy?: TrustProxyConfig;
   timezone?: string;
   providers?: ProvidersConfig;
   gameSync?: GameSyncConfig;
@@ -81,24 +82,38 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     options.migrationsFolder ?? resolve("drizzle"),
   );
   const postersDir = getPostersDir(options.databasePath);
-
-  const trustCloudflare = Boolean(options.trustCloudflare);
   const defaultTimezone = resolveTimezone(options.timezone);
+
+  const app = Fastify({
+    logger: options.logger ?? false,
+    logController: new LogController({ disableRequestLogging: true }),
+    trustProxy: options.trustProxy ?? false,
+    bodyLimit: 1_048_576,
+    requestTimeout: 15_000,
+    connectionTimeout: 10_000,
+    keepAliveTimeout: 5_000,
+  });
+
   const guards = createAuthGuards(db, {
     publicOrigin: options.publicOrigin,
   });
-  const providers = createMetadataProviders(options.providers);
+  const providers = createMetadataProviders({
+    ...options.providers,
+    logger: app.log.child({ component: "providers" }),
+  });
   const artwork = createArtworkResolver({
     db,
     apiContact: options.providers?.apiContact,
     fetchImpl: options.providers?.fetchImpl,
     enabled: options.enableArtworkLookup ?? true,
+    logger: app.log.child({ component: "artwork" }),
   });
   const gameSync = createGameSyncService({
     db,
     igdb: providers.igdb,
     sessionSecret: options.sessionSecret,
     defaultTimezone,
+    logger: app.log.child({ component: "game-sync" }),
     config: {
       ...options.gameSync,
       fetchImpl: options.gameSync?.fetchImpl ?? options.providers?.fetchImpl,
@@ -109,6 +124,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     db,
     providers,
     postersDir,
+    logger: app.log.child({ component: "items" }),
   });
   const logService = createLogService({
     db,
@@ -120,15 +136,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     igdb: providers.igdb,
     anilist: providers.anilist,
     artwork,
-  });
-
-  const app = Fastify({
-    logger: options.logger ?? false,
-    logController: new LogController({ disableRequestLogging: true }),
-    bodyLimit: 1_048_576,
-    requestTimeout: 15_000,
-    connectionTimeout: 10_000,
-    keepAliveTimeout: 5_000,
+    logger: app.log.child({ component: "backfill" }),
   });
 
   app.decorate("scrobblDb", db);
@@ -150,7 +158,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       global: false,
       max: 120,
       timeWindow: "1 minute",
-      keyGenerator: (request) => getClientIp(request, trustCloudflare),
     });
 
     app.addHook("onSend", async (request, reply) => {
@@ -202,13 +209,42 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
               : message || "Invalid request",
         });
       }
+      if (error instanceof HttpError && error.statusCode >= 500) {
+        request.log.error(
+          {
+            err: error,
+            operation: request.routeOptions.url,
+            statusCode: error.statusCode,
+          },
+          "Upstream or service error",
+        );
+        return reply.code(error.statusCode).send({
+          error: error.message || "Internal server error",
+        });
+      }
+      const statusCode =
+        error &&
+        typeof error === "object" &&
+        "statusCode" in error &&
+        typeof error.statusCode === "number" &&
+        error.statusCode >= 500 &&
+        error.statusCode < 600
+          ? error.statusCode
+          : 500;
       request.log.error(
-        { operation: request.routeOptions.url, error: message },
-        "Operation failed",
+        {
+          err: error,
+          operation: request.routeOptions.url,
+          statusCode,
+        },
+        "Unhandled request error",
       );
-      return reply
-        .code(503)
-        .send({ error: "Service is temporarily unavailable" });
+      return reply.code(statusCode).send({
+        error:
+          statusCode === 503
+            ? "Service is temporarily unavailable"
+            : "Internal server error",
+      });
     });
 
     app.get("/health", async (_request, reply) => {

@@ -1,51 +1,68 @@
 import "dotenv/config";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { buildApp } from "./app.js";
+import { loadServerConfig } from "./config.js";
 import { loadOrCreateSessionSecret } from "./security/auth.js";
 
-const databasePath = resolve(process.env.DATABASE_PATH || "data/scrobbl.db");
-await mkdir(dirname(databasePath), { recursive: true });
+let config;
+try {
+  config = loadServerConfig();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
+
+await mkdir(dirname(config.databasePath), { recursive: true });
 
 const sessionSecret = await loadOrCreateSessionSecret(
-  databasePath,
-  process.env.SESSION_SECRET,
+  config.databasePath,
+  config.sessionSecret,
 );
 
 const app = await buildApp({
-  databasePath,
-  adminPassword: process.env.ADMIN_PASSWORD || "",
+  databasePath: config.databasePath,
+  adminPassword: config.adminPassword,
   sessionSecret,
-  publicOrigin: process.env.PUBLIC_ORIGIN || undefined,
-  trustCloudflare: process.env.TRUST_CLOUDFLARE_HEADERS === "true",
-  timezone: process.env.TZ || "Asia/Kolkata",
-  providers: {
-    tmdbApiToken: process.env.TMDB_API_TOKEN || undefined,
-    twitchClientId: process.env.TWITCH_CLIENT_ID || undefined,
-    twitchClientSecret: process.env.TWITCH_CLIENT_SECRET || undefined,
-    apiContact: process.env.API_CONTACT || undefined,
-  },
+  publicOrigin: config.publicOrigin,
+  trustProxy: config.trustProxy,
+  timezone: config.timezone,
+  providers: config.providers,
   gameSync: {
-    steamApiKey: process.env.STEAM_API_KEY || undefined,
-    steamId: process.env.STEAM_ID || undefined,
-    intervalMinutes: Number(process.env.GAME_SYNC_INTERVAL_MIN || 15),
+    ...config.gameSync,
     enableScheduler: true,
   },
   logger: true,
 });
 
+for (const warning of config.warnings) {
+  app.log.warn(warning);
+}
+
 let closing = false;
-const close = async () => {
+const close = async (signal: string) => {
   if (closing) return;
   closing = true;
-  await app.close();
-  process.exit(0);
+  app.log.info({ signal }, "Shutting down");
+  try {
+    await app.close();
+    process.exit(0);
+  } catch (error) {
+    app.log.error({ err: error }, "Error during shutdown");
+    process.exit(1);
+  }
 };
 
-process.on("SIGTERM", close);
-process.on("SIGINT", close);
+process.on("SIGTERM", () => void close("SIGTERM"));
+process.on("SIGINT", () => void close("SIGINT"));
 
-await app.listen({
-  host: process.env.HOST || "0.0.0.0",
-  port: Number(process.env.PORT || 3000),
-});
+try {
+  await app.listen({
+    host: config.host,
+    port: config.port,
+  });
+} catch (error) {
+  app.log.error({ err: error }, "Failed to start server");
+  await app.close().catch(() => {});
+  process.exit(1);
+}

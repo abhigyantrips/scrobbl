@@ -11,6 +11,7 @@ import type {
 } from "../../shared/validation.js";
 import type { ScrobblDatabase } from "../db/index.js";
 import { HttpError } from "../log-metrics.js";
+import type { AppLogger } from "../logger.js";
 import { deleteLocalPosterFile, saveLocalPoster } from "../posters.js";
 import type { IgdbProvider } from "../providers/igdb.js";
 import type { MetadataProviders } from "../providers/index.js";
@@ -25,8 +26,9 @@ export async function resolveSteamGameMediaItem(options: {
   appId: string;
   gameName: string;
   checkExistingBySteamId?: boolean;
+  logger?: AppLogger;
 }): Promise<MediaItem> {
-  const { db, igdb, appId, gameName, checkExistingBySteamId } = options;
+  const { db, igdb, appId, gameName, checkExistingBySteamId, logger } = options;
 
   if (checkExistingBySteamId) {
     const existing = db.findMediaItemBySteamAppId(appId);
@@ -58,8 +60,11 @@ export async function resolveSteamGameMediaItem(options: {
           },
         });
       }
-    } catch {
-      // Fall back cleanly to Steam metadata
+    } catch (error) {
+      logger?.warn(
+        { err: error, appId },
+        "IGDB lookup by Steam AppID failed; falling back to Steam metadata",
+      );
     }
   }
 
@@ -79,8 +84,10 @@ export async function resolveEpicGameMediaItem(options: {
   artifactId: string;
   gameName: string;
   checkExistingByArtifactId?: boolean;
+  logger?: AppLogger;
 }): Promise<MediaItem> {
-  const { db, igdb, artifactId, gameName, checkExistingByArtifactId } = options;
+  const { db, igdb, artifactId, gameName, checkExistingByArtifactId, logger } =
+    options;
 
   if (checkExistingByArtifactId) {
     const existing = db.findMediaItemByEpicArtifactId(artifactId);
@@ -116,8 +123,11 @@ export async function resolveEpicGameMediaItem(options: {
           },
         });
       }
-    } catch {
-      // Fallback cleanly to manual item
+    } catch (error) {
+      logger?.warn(
+        { err: error, artifactId, gameName },
+        "IGDB lookup for Epic game failed; falling back to manual item",
+      );
     }
   }
 
@@ -170,8 +180,9 @@ export function createItemService(options: {
   db: ScrobblDatabase;
   providers: MetadataProviders;
   postersDir: string;
+  logger?: AppLogger;
 }): ItemService {
-  const { db, providers, postersDir } = options;
+  const { db, providers, postersDir, logger } = options;
 
   const searchMedia = async (
     kind: MediaKind,
@@ -306,6 +317,7 @@ export function createItemService(options: {
                 appId: externalGameId,
                 gameName: state.gameName,
                 checkExistingBySteamId: true,
+                logger,
               })
             : await resolveEpicGameMediaItem({
                 db,
@@ -313,6 +325,7 @@ export function createItemService(options: {
                 artifactId: externalGameId,
                 gameName: state.gameName,
                 checkExistingByArtifactId: true,
+                logger,
               });
       }
 

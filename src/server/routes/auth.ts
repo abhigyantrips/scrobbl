@@ -34,7 +34,7 @@ export function registerAuthRoutes(
       if (!verifyAdminPassword(body.password, options.adminPassword)) {
         return reply.code(401).send({ error: "Incorrect password" });
       }
-      setSessionCookie(reply, options.publicOrigin);
+      setSessionCookie(request, reply, options.publicOrigin);
       return { ok: true };
     },
   );
@@ -46,8 +46,8 @@ export function registerAuthRoutes(
   app.post(
     "/api/auth/logout",
     { preHandler: options.guards.requireAdmin },
-    async (_request, reply) => {
-      clearSessionCookie(reply, options.publicOrigin);
+    async (request, reply) => {
+      clearSessionCookie(request, reply, options.publicOrigin);
       return reply.send({ ok: true });
     },
   );

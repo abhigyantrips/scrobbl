@@ -4,6 +4,7 @@ import type {
   RankedMusicStat,
 } from "../../shared/types.js";
 import type { ScrobblDatabase } from "../db/index.js";
+import type { AppLogger } from "../logger.js";
 import type { AniListProvider } from "../providers/anilist.js";
 import type {
   ArtworkLookupInput,
@@ -31,8 +32,9 @@ export function createMetadataBackfillService(options: {
   igdb?: IgdbProvider;
   anilist?: AniListProvider;
   artwork?: ArtworkResolver;
+  logger?: AppLogger;
 }): MetadataBackfillService {
-  const { db, igdb, anilist, artwork } = options;
+  const { db, igdb, anilist, artwork, logger } = options;
 
   const igdbBackfillAttemptedAt = new Map<string, number>();
   let inflightIgdbBackfill: Promise<void> | null = null;
@@ -135,8 +137,11 @@ export function createMetadataBackfillService(options: {
             db.mergeMediaItemMetadata(item.id, patch);
           }
         }
-      } catch {
-        // Never fail a read API request if IGDB backfill fails
+      } catch (error) {
+        logger?.warn(
+          { err: error, count: pending.length },
+          "IGDB metadata backfill failed",
+        );
       }
     })();
 
@@ -180,8 +185,11 @@ export function createMetadataBackfillService(options: {
           if (!match?.runtimeMinutes || match.runtimeMinutes <= 0) continue;
           db.backfillItemRuntimeAndLogs(item.id, match.runtimeMinutes);
         }
-      } catch {
-        // Never fail a read API request if AniList backfill fails
+      } catch (error) {
+        logger?.warn(
+          { err: error, count: pending.length },
+          "AniList metadata backfill failed",
+        );
       }
     })();
 
