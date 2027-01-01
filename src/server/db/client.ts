@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { defaultMigrationsFolder } from "../paths.js";
 import type {
   ApiTokenSummary,
   ArtworkStatus,
@@ -53,7 +54,10 @@ export class ScrobblDatabase {
   readonly music: MusicRepository;
   readonly analytics: AnalyticsRepository;
 
-  constructor(databasePath: string, migrationsFolder = resolve("drizzle")) {
+  constructor(
+    databasePath: string,
+    migrationsFolder = defaultMigrationsFolder(),
+  ) {
     mkdirSync(dirname(resolve(databasePath)), { recursive: true });
     this.sqlite = new Database(databasePath, { timeout: 5000 });
     this.sqlite.pragma("foreign_keys = ON");

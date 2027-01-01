@@ -14,6 +14,10 @@ import { join } from "node:path";
 import { buildApp } from "../src/server/app.js";
 import { loadServerConfig, parseTrustProxy } from "../src/server/config.js";
 import { HttpError } from "../src/server/log-metrics.js";
+import {
+  defaultMigrationsFolder,
+  defaultStaticRoot,
+} from "../src/server/paths.js";
 import { createGameSyncService } from "../src/server/sync/scheduler.js";
 import { ScrobblDatabase } from "../src/server/db/index.js";
 import { createIgdbProvider } from "../src/server/providers/igdb.js";
@@ -256,6 +260,25 @@ test("backup and restore include SQLite DB, posters/, session.key (0600), and ma
     assert.equal(restoredDb.getProfileSettings().displayName, "Backup Tester");
     restoredDb.close();
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("defaultMigrationsFolder and defaultStaticRoot resolve relative to module path, not process.cwd()", () => {
+  const originalCwd = process.cwd();
+  const dir = makeTempDir();
+  try {
+    process.chdir(dir);
+    const migrationsDir = defaultMigrationsFolder();
+    const staticDir = defaultStaticRoot();
+    assert.ok(existsSync(join(migrationsDir, "meta", "_journal.json")));
+    assert.ok(staticDir.endsWith(join("dist", "public")));
+
+    const db = new ScrobblDatabase(join(dir, "cwd-independent.db"));
+    assert.equal(db.ping(), true);
+    db.close();
+  } finally {
+    process.chdir(originalCwd);
     rmSync(dir, { recursive: true, force: true });
   }
 });

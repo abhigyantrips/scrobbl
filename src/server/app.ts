@@ -9,6 +9,7 @@ import type { HealthResponse } from "../shared/types.js";
 import type { TrustProxyConfig } from "./config.js";
 import { ScrobblDatabase } from "./db/index.js";
 import { HttpError } from "./log-metrics.js";
+import { defaultMigrationsFolder, defaultStaticRoot } from "./paths.js";
 import {
   createAuthGuards,
   type AuthGuards,
@@ -79,7 +80,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const db = new ScrobblDatabase(
     options.databasePath,
-    options.migrationsFolder ?? resolve("drizzle"),
+    options.migrationsFolder ?? defaultMigrationsFolder(),
   );
   const postersDir = getPostersDir(options.databasePath);
   const defaultTimezone = resolveTimezone(options.timezone);
@@ -312,7 +313,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
 
     if (options.serveStatic !== false) {
-      const staticRoot = resolve(options.staticRoot ?? "dist/public");
+      const staticRoot = options.staticRoot
+        ? resolve(options.staticRoot)
+        : defaultStaticRoot();
       if (existsSync(staticRoot)) {
         await app.register(staticPlugin, {
           root: staticRoot,
